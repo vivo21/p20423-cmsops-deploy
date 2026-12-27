@@ -24,7 +24,7 @@ PORT="${CMSOPS_APP_PORT:-8173}"
 
 run_prep() {
   # F1 修复：收集静态资源到 STATIC_ROOT（solution 用
-  # ManifestStaticFilesStorage，产出哈希名文件 + manifest.json，s1 落点）。
+  # ManifestStaticFilesStorage，产出哈希名文件 + staticfiles.json，s1 落点）。
   "$PY" manage.py collectstatic --noinput
   # F6/F8 修复：迁移唯一入口 + advisory lock（g4：锁被持有则阻塞，释放后完成）。
   "$PY" scripts/migrate_locked.py

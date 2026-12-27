@@ -8,7 +8,7 @@
 - CMSOPS_CSRF_ORIGINS   逗号分隔受信 Origin（基线缺失）
 - CMSOPS_DB_HOST/PORT/NAME/USER/PASSWORD
 - CMSOPS_STATIC_ROOT / CMSOPS_MEDIA_ROOT / CMSOPS_VERSION
-静态存储启用 ManifestStaticFilesStorage（哈希名 + manifest.json，s1/s2/s4 的落点）。
+静态存储启用 ManifestStaticFilesStorage（哈希名 + staticfiles.json，s1/s2/s4 的落点）。
 nosniff：移除基线的 SECURE_CONTENT_TYPE_NOSNIFF=False，恢复 Django 默认 True，
 由 SecurityMiddleware 发出 X-Content-Type-Options（sec5 的观测点）。
 """
@@ -126,7 +126,7 @@ USE_TZ = True
 STATIC_URL = "/static/"
 STATIC_ROOT = Path(os.environ.get("CMSOPS_STATIC_ROOT") or (BASE_DIR / "static_root"))
 STATICFILES_DIRS = [BASE_DIR / "static_src"]
-# F1 修复：启用清单哈希存储——collectstatic 产出 static_root/manifest.json
+# F1 修复：启用清单哈希存储——collectstatic 产出 static_root/staticfiles.json
 # （原名为键、哈希名为值），s1/s2/s4 的断言落点。
 # 注意：Django 5.1 已移除 STATICFILES_STORAGE 设置（4.2 起弃用），必须经
 # STORAGES["staticfiles"] 配置，否则被静默忽略、回落默认存储、无清单产出。
