@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}页面不存在 · cmsops 内容站{% endblock %}
+{% block content %}
+<div class="error-page" data-testid="error-404">
+  <h1>404 · 页面不存在</h1>
+  <p>您访问的地址没有对应的内容。</p>
+  <p><a href="/" data-testid="error-home-link">返回首页</a></p>
+</div>
+{% endblock %}

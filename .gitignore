@@ -1,0 +1,9 @@
+.venv/
+node_modules/
+__pycache__/
+*.pyc
+media/
+static_root/
+evidence/raw/
+*.log
+var/

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ article.title }} · cmsops 内容站{% endblock %}
+{% block content %}
+<article data-testid="article-detail">
+  <h1>{{ article.title }}</h1>
+  <p class="byline">{{ article.author.username }} · {{ article.category.name }}
+    {% if article.published_at %}· {{ article.published_at|date:"Y-m-d H:i" }}{% endif %}</p>
+  <div class="body">{{ article.body|linebreaks }}</div>
+</article>
+{% endblock %}

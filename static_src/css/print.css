@@ -1,0 +1,17 @@
+/* 打印样式（collectstatic 输入之一；不含 url() 引用，保证字节透传） */
+@media print {
+  .site-header,
+  .site-footer,
+  .pager {
+    display: none;
+  }
+
+  body {
+    color: #000;
+    background: #fff;
+  }
+
+  a {
+    text-decoration: underline;
+  }
+}

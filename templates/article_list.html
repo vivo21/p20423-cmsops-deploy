@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}文章列表 · cmsops 内容站{% endblock %}
+{% block content %}
+<h1>文章列表</h1>
+<p class="meta">共 {{ total }} 篇，第 {{ page }} / {{ page_count }} 页</p>
+<ul class="article-list" data-testid="article-list">
+  {% for article in items %}
+  <li class="article-item" data-testid="article-item">
+    <a href="/article/{{ article.slug }}/">{{ article.title }}</a>
+    <span class="byline">{{ article.author.username }} · {{ article.category.name }}</span>
+  </li>
+  {% empty %}
+  <li>暂无已发布文章。</li>
+  {% endfor %}
+</ul>
+<nav class="pager" data-testid="pager">
+  {% if page > 1 %}<a href="?page={{ page|add:-1 }}" data-testid="page-prev">上一页</a>{% endif %}
+  {% if page < page_count %}<a href="?page={{ page|add:1 }}" data-testid="page-next">下一页</a>{% endif %}
+</nav>
+{% endblock %}

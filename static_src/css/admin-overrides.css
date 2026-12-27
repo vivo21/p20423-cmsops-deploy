@@ -1,0 +1,19 @@
+/* 后台样式覆盖（collectstatic 输入之一；不含 url() 引用，保证字节透传） */
+#header {
+  background: #1f2933;
+  color: #fff;
+}
+
+#branding h1 a {
+  color: #fff;
+}
+
+.module h2,
+.inline-group h2 {
+  background: #2563eb;
+}
+
+.submit-row input[type="submit"],
+.button {
+  background: #2563eb;
+}
