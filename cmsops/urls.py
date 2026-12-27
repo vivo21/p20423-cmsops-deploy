@@ -4,6 +4,10 @@ from django.urls import path
 
 import cms.views as views
 
+# 自定义 404：Django resolve_error_handler(404) 从本模块（ROOT_URLCONF）取
+# handler404 属性。/api/* 回 JSON、其余回 404.html（见 views.handler404）。
+handler404 = views.handler404
+
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("accounts/login/", views.login_view, name="login"),

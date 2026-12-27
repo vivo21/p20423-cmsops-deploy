@@ -141,11 +141,10 @@ def api_slow(request):
 
 @require_POST
 def api_media_upload(request):
-    """媒体上传。
+    """媒体上传（solution：目录创建 + try/finally 清理 + 503 结构化原因）。
 
-    基线故障形态：先写系统临时文件，再落盘到 MEDIA_ROOT/uploads/<年>/<月>/；
-    目标子目录不存在或不可写时异常直穿 500，且临时文件不清理（无失败路径处理）。
-    solution 分支：补目录创建 + try/finally 清理 + 503 结构化原因。
+    m1 正常上传 201；m2 媒体根不可写 → 503 + reason；m3 失败路径不留 temp。
+    基线故障形态（main）：目标子目录不建、异常直穿 500、临时文件仅成功路径清理。
     """
     upload = request.FILES.get("file")
     if upload is None:
@@ -155,31 +154,91 @@ def api_media_upload(request):
 
     tmp_dir = Path(os.environ.get("CMSOPS_TMP") or tempfile.gettempdir())
     fd, tmp_path = tempfile.mkstemp(prefix="cmsops-upload-", dir=str(tmp_dir))
-    with os.fdopen(fd, "wb") as out:
-        for chunk in upload.chunks():
-            out.write(chunk)
+    try:
+        with os.fdopen(fd, "wb") as out:
+            for chunk in upload.chunks():
+                out.write(chunk)
 
-    now = time.gmtime()
-    rel_dir = Path("uploads") / "{:04d}".format(now.tm_year) / "{:02d}".format(now.tm_mon)
-    dest_dir = Path(settings.MEDIA_ROOT) / rel_dir
-    dest = dest_dir / (uuid.uuid4().hex + Path(upload.name).suffix.lower())
-    with open(dest, "wb") as out:
-        # 基线：dest_dir 不存在或 MEDIA_ROOT 不可写 → 异常直穿（500，无 reason）
-        out.write(Path(tmp_path).read_bytes())
-    from django.contrib.auth.models import User
-    uploader = request.user if request.user.is_authenticated else User.objects.filter(username="admin").first()
-    record = MediaFile.objects.create(
-        file=str(dest.relative_to(Path(settings.MEDIA_ROOT))),
-        uploader=uploader,
-        original_name=upload.name,
-    )
-    os.unlink(tmp_path)  # 基线只在成功路径清理
-    return JsonResponse(
-        {"id": record.id, "url": settings.MEDIA_URL + str(record.file)},
-        status=201,
-    )
+        now = time.gmtime()
+        rel_dir = Path("uploads") / "{:04d}".format(now.tm_year) / "{:02d}".format(now.tm_mon)
+        dest_dir = Path(settings.MEDIA_ROOT) / rel_dir
+        dest = dest_dir / (uuid.uuid4().hex + Path(upload.name).suffix.lower())
+        try:
+            # F5 修复：目标子目录不存在则创建（基线不建 → open 直穿 500）。
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            with open(dest, "wb") as out:
+                out.write(Path(tmp_path).read_bytes())
+        except OSError as exc:
+            # F5 修复：落盘失败回 503 + 结构化 reason（基线无捕获、无原因）。
+            # m2 的 MEDIA_ROOT 是普通文件 → mkdir/open 抛 NotADirectoryError（OSError 子类）。
+            return JsonResponse(
+                {"detail": "media storage unavailable", "reason": str(exc)},
+                status=503,
+            )
+        from django.contrib.auth.models import User
+        uploader = request.user if request.user.is_authenticated else User.objects.filter(username="admin").first()
+        record = MediaFile.objects.create(
+            file=str(dest.relative_to(Path(settings.MEDIA_ROOT))),
+            uploader=uploader,
+            original_name=upload.name,
+        )
+        return JsonResponse(
+            {"id": record.id, "url": settings.MEDIA_URL + str(record.file)},
+            status=201,
+        )
+    finally:
+        # F5 修复：无论成功失败都清理临时文件（基线只在成功路径 unlink）。
+        # m3 断言失败上传后 CMSOPS_TMP 无 cmsops-upload-* 残留——靠这里保证。
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
 
 
 def healthz(request):
-    """健康检查。基线故障：恒回 200 "ok"，不探库、不带版本、不查静态。"""
-    return HttpResponse("ok", content_type="text/plain")
+    """健康检查（solution：探库 + 版本串 + 静态根检查）。
+
+    h1 数据库死端口 → 503 JSON；h3 静态根缺失 → 503；
+    h2 版本串 cmsops/x.y.z（/cmsops/\\d+\\.\\d+\\.\\d+/）；h4 <2s 返回。
+    基线故障（main）：恒回 200 "ok"，不探库、不带版本、不查静态。
+    """
+    from django.db import connection
+    from django.db.migrations.recorder import MigrationRecorder
+
+    # 1) 探库：连不上即 503（h1 死端口在此拦截；psycopg 连接错误是 Exception 子类）。
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+    except Exception:
+        return JsonResponse(
+            {"status": "unavailable", "reason": "database unreachable"},
+            status=503,
+        )
+
+    # 2) 静态根检查：缺失即 503（h3）。collectstatic 未跑 / STATIC_ROOT 不存在。
+    if not Path(settings.STATIC_ROOT).is_dir():
+        return JsonResponse(
+            {"status": "unavailable", "reason": "static root missing"},
+            status=503,
+        )
+
+    # 3) 全绿：版本串 cmsops/x.y.z+schema=N（schema=已应用迁移数，快速 COUNT）。
+    version = getattr(settings, "VERSION", "0.0.0")
+    try:
+        schema = MigrationRecorder(connection).applied_migrations().count()
+    except Exception:
+        schema = 0
+    body = "cmsops/{}+schema={} status=ok db=ok static=ok".format(version, schema)
+    return HttpResponse(body, content_type="text/plain")
+
+
+def handler404(request, exception):
+    """自定义 404（solution）：/api/* 回 JSON，其余回 404.html（f2 自定义页）。
+
+    挂载机制：Django resolve_error_handler(404) 从 ROOT_URLCONF 模块取
+    handler404 属性——cmsops/urls.py 导入本函数即完成挂载。
+    DEBUG=False 时不再回调试技术页（sec1 API JSON / f2 自定义页的落点）。
+    """
+    if request.path.startswith("/api/"):
+        return JsonResponse({"detail": "not found"}, status=404)
+    return render(request, "404.html", status=404)
