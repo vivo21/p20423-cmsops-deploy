@@ -2,8 +2,10 @@
  * 静态资源组 s1–s4。
  *
  * 契约：collectstatic 产物（ManifestStaticFilesStorage）带哈希清单
- * static_root/manifest.json；经反代取哈希资源须 200 + 一年 immutable 缓存头
- * + 字节与源一致。基线（F1：无 collectstatic、无清单）红 s1/s2/s4，绿 s3。
+ * static_root/staticfiles.json（Django manifest_name 缺省值，格式
+ * {paths: {原名: 哈希名}, version, hash}）；经反代取哈希资源须 200 +
+ * 一年 immutable 缓存头 + 字节与源一致。基线（F1：无 collectstatic、无清单）
+ * 红 s1/s2/s4，绿 s3。
  */
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -14,15 +16,18 @@ import { PROXY_BASE, REPO_ROOT, rawRequest } from "./harness.mts";
 // 主应用(8173)与反代(8174)由 global-setup 统一拉起并全程保活，本文件直接复用。
 
 const STATIC_ROOT = path.join(REPO_ROOT, "static_root");
-const MANIFEST_PATH = path.join(STATIC_ROOT, "manifest.json");
+const MANIFEST_PATH = path.join(STATIC_ROOT, "staticfiles.json");
 
+/** 读清单并回吐 paths 映射（原名 → 哈希名）。 */
 function readManifest(): Record<string, string> {
-  expect(fs.existsSync(MANIFEST_PATH), "static_root/manifest.json 必须存在（collectstatic 产物）").toBe(true);
-  return JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
+  expect(fs.existsSync(MANIFEST_PATH), "static_root/staticfiles.json 必须存在（collectstatic 产物）").toBe(true);
+  const doc = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
+  expect(doc.paths, "清单应含 paths 映射（原名 → 哈希名）").toBeTruthy();
+  return doc.paths as Record<string, string>;
 }
 
 describe("静态资源", () => {
-  it("s1 collectstatic 产出清单：manifest.json 存在且 ≥50 条映射，抽查 3 条落盘", async () => {
+  it("s1 collectstatic 产出清单：staticfiles.json 存在且 ≥50 条映射，抽查 3 条落盘", async () => {
     const manifest = readManifest();
     const entries = Object.entries(manifest);
     expect(entries.length, `清单条目数 ${entries.length} 应 ≥50`).toBeGreaterThanOrEqual(50);

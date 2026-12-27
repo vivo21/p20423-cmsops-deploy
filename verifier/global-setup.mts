@@ -44,6 +44,19 @@ function venvPython(): string {
 }
 
 export default async function globalSetup(): Promise<void> {
+  // 0) 端口兜底清扫：上一轮的残留实例（Git Bash exec reparent 后 teardown
+  //    按句柄回收漏网的孤儿）可能占着判分端口；先按端口清再断言。
+  const { cleanPort } = await import("./harness.mjs");
+  for (const [port, label] of [
+    [APP_PORT, "应用主实例"],
+    [PROXY_PORT, "反代"],
+  ] as const) {
+    const killed = cleanPort(port);
+    if (killed.length) {
+      console.log(`[global-setup] cleaned leftover pid(s) ${killed.join(",")} on port ${port} (${label})`);
+    }
+  }
+
   // 1) 端口断言
   await assertPortFree(APP_PORT, "应用主实例");
   await assertPortFree(PROXY_PORT, "反代");
@@ -95,6 +108,12 @@ export default async function globalSetup(): Promise<void> {
     stdio: "ignore",
   });
   (globalThis as Record<string, unknown>).__cmsopsProcs = { app, proxy };
+  // unref：spawn 的子进程句柄默认会让 node 事件循环保活——vitest 的 close
+  // 阶段因此被应用/反代句柄卡死（close timed out 30s），globalTeardown
+  // 永远轮不到执行（孤儿累积根因）。unref 后句柄不再保活，close 正常推进，
+  // teardown 得以运行并回收。进程本身不受影响（HTTP 通信与句柄无关）。
+  app.unref();
+  proxy.unref();
 
   // 等待两端口可服务
   const { waitHttp } = await import("./harness.mjs");

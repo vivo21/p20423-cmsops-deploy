@@ -60,6 +60,78 @@ export async function freePort(): Promise<number> {
   });
 }
 
+/**
+ * 强清判分端口：netstat 反查 LISTENING 该端口的 pid 并杀树（仅 Windows）。
+ *
+ * 为什么需要：Git Bash 的 exec 对原生 exe 呈「派生子进程后 bash 退出」语义，
+ * entrypoint 拉起的服务器进程树会被 reparent，spawn 句柄失效、teardown 的
+ * 按句柄回收漏网；残留实例占着 8173/8174 会让下一轮 global-setup 的端口
+ * 断言直接失败。8173/8174 是判分专属端口（起始断言空闲），按端口清扫不会
+ * 误伤无关进程。父进程（启动器桩）随端口持有者一起退出，杀树即可收净。
+ * 返回被杀的 pid 列表（空 = 端口本就空闲）。
+ */
+export function cleanPort(port: number): string[] {
+  const killed: string[] = [];
+  if (process.platform !== "win32") {
+    // POSIX best-effort：lsof / fuser 任一可用即按端口反查 pid 并杀。
+    // 判分容器若两者皆无，保持端口占用交由后续断言报错（不静默吞）。
+    for (const [cmd, args] of [
+      ["lsof", [`-tiTCP:${port}`, "-sTCP:LISTEN"]],
+      ["fuser", [`${port}/tcp`]],
+    ] as const) {
+      try {
+        const out = execFileSync(cmd, [...args], { encoding: "utf8", timeout: 5000 }).trim();
+        for (const pid of out.split(/\s+/)) {
+          if (/^\d+$/.test(pid)) {
+            try {
+              process.kill(Number(pid), "SIGKILL");
+              killed.push(pid);
+            } catch {
+              /* 已退出 */
+            }
+          }
+        }
+        if (killed.length) break;
+      } catch {
+        /* 工具未安装或无匹配：试下一个 */
+      }
+    }
+    return killed;
+  }
+  let out = "";
+  try {
+    out = execFileSync("netstat", ["-ano", "-p", "TCP"], {
+      encoding: "utf8",
+      timeout: 8000,
+    });
+  } catch {
+    return killed;
+  }
+  const pids = new Set<string>();
+  for (const line of out.split(/\r?\n/)) {
+    if (!line.includes("LISTENING")) continue;
+    const cols = line.trim().split(/\s+/);
+    const local = cols[1] ?? "";
+    const pid = cols[cols.length - 1];
+    // 本地地址列以 :port 结尾即命中（0.0.0.0:8173 / [::]:8173 都覆盖）
+    if (local.endsWith(`:${port}`) && pid && /^\d+$/.test(pid) && pid !== "0") {
+      pids.add(pid);
+    }
+  }
+  for (const pid of pids) {
+    try {
+      execFileSync("taskkill", ["/PID", pid, "/T", "/F"], {
+        stdio: "ignore",
+        timeout: 8000,
+      });
+      killed.push(pid);
+    } catch {
+      /* 进程已退出 */
+    }
+  }
+  return killed;
+}
+
 export interface RawResponse {
   status: number;
   headers: http.IncomingHttpHeaders;
@@ -127,7 +199,11 @@ export function rawRequest(
 export async function waitHttp(url: string, timeoutMs = 30000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    const res = await rawRequest(url, { timeoutMs: 800 }).catch(() => null);
+    // 单次尝试超时 5s 而非 800ms：恶劣条件下 healthz  legitimately 可以慢——
+    // 死 DB 端口的探针 healthz 在本机要 ~2s 才回 503（psycopg 连接延迟），
+    // 800ms 会让每次轮询都超时、30s 后误判「服务未起」（h1/h3 假红根因）。
+    // 5s 仍远小于总 deadline，响应性不受影响；任一响应（含 5xx）即视为已起。
+    const res = await rawRequest(url, { timeoutMs: 5000 }).catch(() => null);
     if (res) return;
     if (Date.now() > deadline) throw new Error(`waitHttp timeout: ${url}`);
     await new Promise((r) => setTimeout(r, 150));
@@ -263,21 +339,38 @@ export function parseGunicornConf(): Record<string, unknown> {
  * 刻意**不经 entrypoint.sh**：探针要测的正是「数据库死端口 / 静态根缺失 /
  * 媒体根是普通文件」等恶劣条件下服务仍能起、healthz/上传如何反应——
  * entrypoint 的 prep（migrate/seed）在这些条件下会先失败。故直接以
- * runserver 拉起 WSGI 应用（跨平台、无 gunicorn 依赖、无 prep）。
- * 这是诊断实例，不属于生产部署链路（生产链路 = entrypoint，由主实例覆盖）。
+ * waitress 拉起 WSGI 应用（跨平台、纯 Python、无 prep）。
+ * 不用 manage.py runserver 的原因：runserver 启动时 check_migrations 会连库，
+ * 死端口探针（h1）在绑定端口前就崩溃——waitress 无此检查，且更贴近生产
+ * WSGI 形态。这是诊断实例，不属于生产部署链路（生产链路 = entrypoint）。
  */
 export async function startProbeApp(env: Record<string, string>): Promise<StartedProc> {
   const port = await freePort();
-  const child = spawn(venvPython(), ["manage.py", "runserver", `127.0.0.1:${port}`, "--noreload"], {
-    cwd: REPO_ROOT,
-    env: {
-      ...process.env,
-      ...env,
+  const child = spawn(
+    venvPython(),
+    ["-m", "waitress", `--listen=127.0.0.1:${port}`, "cmsops.wsgi:application"],
+    {
+      cwd: REPO_ROOT,
+      env: {
+        ...process.env,
+        ...env,
+      },
+      stdio: "ignore",
     },
-    stdio: "ignore",
-  });
+  );
   const baseUrl = `http://127.0.0.1:${port}`;
-  await waitHttp(`${baseUrl}/healthz`);
+  try {
+    await waitHttp(`${baseUrl}/healthz`);
+  } catch (e) {
+    // 启动失败（如 waitHttp 超时）：回收探针进程再抛——否则 child 引用随异常
+    // 丢失，waitress 进程变孤儿累积占端口（本机曾因此堆出多个残留实例）。
+    try {
+      child.kill("SIGKILL");
+    } catch {
+      /* 已退出 */
+    }
+    throw e;
+  }
   return {
     child,
     port,
