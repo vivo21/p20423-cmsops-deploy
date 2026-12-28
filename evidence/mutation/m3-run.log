@@ -1,0 +1,56 @@
+
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.9 [39m[90mD:/ClawHunt/deliverables/p20423-cmsops-deploy[39m
+
+[global-setup] cleaned leftover pid(s) 20968 on port 8173 (应用主实例)
+[global-setup] ports 8173/8174 free
+[global-setup] database cmsops recreated
+Operations to perform:
+  Apply all migrations: admin, auth, cms, contenttypes, sessions
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+  Applying auth.0001_initial... OK
+  Applying admin.0001_initial... OK
+  Applying admin.0002_logentry_remove_auto_add... OK
+  Applying admin.0003_logentry_add_action_flag_choices... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying cms.0001_initial... OK
+  Applying sessions.0001_initial... OK
+seed_demo 完成：12 栏目 / 40 用户 / 800 文章 / 60 图片（seed=20261226）
+[global-setup] migrated + seeded (SEED=20261226)
+[global-setup] app + proxy up
+ [31m❯[39m verifier/05-health.test.mts [2m([22m[2m4 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 12447[2mms[22m[39m
+   [33m[2m✓[22m[39m 健康检查[2m > [22mh1 数据库死端口时 /healthz 回 503 + JSON [33m2031[2mms[22m[39m
+   [33m[2m✓[22m[39m 健康检查[2m > [22mh2 主实例 /healthz 200 且带版本串 cmsops/x.y.z [33m3041[2mms[22m[39m
+[31m   [31m×[31m 健康检查[2m > [22mh4 主实例 /healthz <2s 返回 200[33m 3156[2mms[22m[31m[39m
+[31m     → healthz 应 <2s，实得 3152ms: expected 3152 to be less than 2000[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[1m[7m Failed Tests 1 [27m[22m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/05-health.test.mts[2m > [22m健康检查[2m > [22mh4 主实例 /healthz <2s 返回 200
+[31m[1mAssertionError[22m: healthz 应 <2s，实得 3152ms: expected 3152 to be less than 2000[39m
+[36m [2m❯[22m verifier/05-health.test.mts:[2m58:54[22m[39m
+    [90m 56| [39m    [35mconst[39m elapsed [33m=[39m [33mDate[39m[33m.[39m[34mnow[39m() [33m-[39m t0[33m;[39m
+    [90m 57| [39m    [34mexpect[39m(res[33m.[39mstatus)[33m.[39m[34mtoBe[39m([34m200[39m)[33m;[39m
+    [90m 58| [39m    [34mexpect[39m(elapsed[33m,[39m [32m`healthz 应 <2s，实得 [39m[36m${[39melapsed[36m}[39m[32mms`[39m)[33m.[39m[34mtoBeLessThan[39m(…
+    [90m   | [39m                                                     [31m^[39m
+    [90m 59| [39m  })[33m;[39m
+    [90m 60| [39m})[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m3 passed[39m[22m[90m (4)[39m
+[2m   Start at [22m 09:31:23
+[2m   Duration [22m 42.56s[2m (transform 53ms, setup 0ms, collect 60ms, tests 12.45s, environment 0ms, prepare 68ms)[22m
+
