@@ -1,0 +1,13 @@
+diff --git a/scripts/proxy.mjs b/scripts/proxy.mjs
+index a4de260..a5d7a22 100644
+--- a/scripts/proxy.mjs
++++ b/scripts/proxy.mjs
+@@ -59,7 +59,7 @@ function serveFile(res, filePath, cacheControl) {
+   try {
+     st = statSync(filePath);
+   } catch {
+-    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
++    res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });  // MUT-PROBE M2: 缺失静态回 200
+     res.end("Not Found");
+     return;
+   }

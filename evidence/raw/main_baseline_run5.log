@@ -1,0 +1,462 @@
+[run] vitest
+
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.9 [39m[90mD:/ClawHunt/deliverables/p20423-cmsops-deploy[39m
+
+[global-setup] ports 8173/8174 free
+[global-setup] database cmsops recreated
+Operations to perform:
+  Apply all migrations: admin, auth, cms, contenttypes, sessions
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+  Applying auth.0001_initial... OK
+  Applying admin.0001_initial... OK
+  Applying admin.0002_logentry_remove_auto_add... OK
+  Applying admin.0003_logentry_add_action_flag_choices... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying cms.0001_initial... OK
+  Applying sessions.0001_initial... OK
+seed_demo 完成：12 栏目 / 40 用户 / 800 文章 / 60 图片（seed=20261226）
+[global-setup] migrated + seeded (SEED=20261226)
+[global-setup] app + proxy up
+ [31m×[39m verifier/04-process.test.mts[2m > [22m进程与部署链路[2m > [22mg1 gunicorn 生产键齐备 + entrypoint DRY_RUN 指向 gunicorn 命令行
+[31m   → workers 应 ≥2: expected 0 to be greater than or equal to 2[39m
+ [31m×[39m verifier/04-process.test.mts[2m > [22m进程与部署链路[2m > [22mg2 worker 回收配置在列 + entrypoint 命令透传（POSIX 增强：真回收）
+[31m   → max_requests 应在列: expected 0 to be greater than 0[39m
+ [31m×[39m verifier/04-process.test.mts[2m > [22m进程与部署链路[2m > [22mg3 entrypoint SERVE 用 exec + graceful_timeout 在列（POSIX 增强：SIGTERM 排空）
+[31m   → graceful_timeout 应在列: expected 0 to be greater than 0[39m
+ [31m×[39m verifier/04-process.test.mts[2m > [22m进程与部署链路[2m > [22mg4 并发迁移被 advisory lock 串行化（锁持有期阻塞、释放后完成、无重复行）
+[31m   → scripts/migrate_locked.py 必须存在（加锁迁移入口）: expected false to be true // Object.is equality[39m
+ [32m✓[39m verifier/04-process.test.mts[2m > [22m进程与部署链路[2m > [22mg5 entrypoint prep 幂等：连跑两次 exit 0，文章数不变、迁移表无重复[33m 4818[2mms[22m[39m
+ [31m×[39m verifier/03-media.test.mts[2m > [22m媒体[2m > [22mm1 上传 201 + 经反代取回字节一致，连打 8 次全 201
+[31m   → 第 1 次上传应 201，实得 500: <!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta http-equiv="content-type" content="text/html; charset=utf-8">
+  <meta name="robots" content="NONE,NOARCHIVE">
+  <title>FileNotFoundError
+          at /a: expected 500 to be 201 // Object.is equality[39m
+ [31m×[39m verifier/03-media.test.mts[2m > [22m媒体[2m > [22mm2 媒体根不可写时上传回 503 + JSON reason
+[31m   → 媒体根不可写应 503，实得 500: <!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta http-equiv="content-type" content="text/html; charset=utf-8">
+  <meta name="robots" content="NONE,NOARCHIVE">
+  <title>FileNotFoundError
+          at /a: expected 500 to be 503 // Object.is equality[39m
+ [31m×[39m verifier/03-media.test.mts[2m > [22m媒体[2m > [22mm3 失败上传后临时目录无新增残留
+[31m   → 失败上传后临时目录不应残留 cmsops-upload-* 文件，实得 ["cmsops-upload-2tpevzyv","cmsops-upload-lnsyhcie"]: expected [ 'cmsops-upload-2tpevzyv', …(1) ] to have a length of +0 but got 2[39m
+ [31m×[39m verifier/06-frontend.test.mts[2m > [22m前端[2m > [22mf1 登录页 200，样式表链接经反代可达（200 text/css）
+[31m   → 样式表 /static/css/login.css 经反代应 200，实得 404: expected 404 to be 200 // Object.is equality[39m
+ [31m×[39m verifier/06-frontend.test.mts[2m > [22m前端[2m > [22mf2 自定义 404 页（含「页面不存在」与首页链接），非调试技术页
+[31m   → 应有自定义 404 容器: expected null to be truthy[39m
+ [32m✓[39m verifier/06-frontend.test.mts[2m > [22m前端[2m > [22mf3 admin 文章分页：p=2 有 p=1/p=3 链接且行数 ≤20[33m 537[2mms[22m[39m
+ [31m×[39m verifier/02-security.test.mts[2m > [22m安全[2m > [22msec1 API 404 回 JSON，无堆栈/调试标记
+[31m   → expected 'text/html; charset=utf-8' to contain 'application/json'[39m
+ [31m×[39m verifier/02-security.test.mts[2m > [22m安全[2m > [22msec2 受信 Origin + CSRF token 的 POST 放行（201 且落库）
+[31m   → 受信 Origin POST 应 201，实得 403: <!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta http-equiv="content-type" content="text/html; charset=utf-8">
+  <meta name="robots" content="NONE,NOARCHIVE">
+  <title>403 Forbidden</title>
+  <style>
+ : expected 403 to be 201 // Object.is equality[39m
+ [32m✓[39m verifier/02-security.test.mts[2m > [22m安全[2m > [22msec3 伪造 Origin 的 POST 被拒（403 且库内无新行）
+ [31m×[39m verifier/02-security.test.mts[2m > [22m安全[2m > [22msec4 ALLOWED_HOSTS 白名单外的 Host 回 400
+[31m   → expected 200 to be 400 // Object.is equality[39m
+ [31m×[39m verifier/02-security.test.mts[2m > [22m安全[2m > [22msec5 页面与 API 响应均带 X-Content-Type-Options: nosniff
+[31m   → expected '' to be 'nosniff' // Object.is equality[39m
+ [31m×[39m verifier/01-static.test.mts[2m > [22m静态资源[2m > [22ms1 collectstatic 产出清单：manifest.json 存在且 ≥50 条映射，抽查 3 条落盘
+[31m   → static_root/manifest.json 必须存在（collectstatic 产物）: expected false to be true // Object.is equality[39m
+ [31m×[39m verifier/01-static.test.mts[2m > [22m静态资源[2m > [22ms2 哈希静态经反代 200 + immutable 缓存头 + content-type 正确
+[31m   → static_root/manifest.json 必须存在（collectstatic 产物）: expected false to be true // Object.is equality[39m
+ [32m✓[39m verifier/01-static.test.mts[2m > [22m静态资源[2m > [22ms3 缺失静态资源 404（非 200、非首页内容）
+ [31m×[39m verifier/01-static.test.mts[2m > [22m静态资源[2m > [22ms4 清单完整性：抽 5 条经反代取回，sha256 与源文件一致
+[31m   → static_root/manifest.json 必须存在（collectstatic 产物）: expected false to be true // Object.is equality[39m
+ [31m×[39m verifier/05-health.test.mts[2m > [22m健康检查[2m > [22mh1 数据库死端口时 /healthz 回 503 + JSON
+[31m   → 死端口应 503，实得 200: ok: expected 200 to be 503 // Object.is equality[39m
+ [31m×[39m verifier/05-health.test.mts[2m > [22m健康检查[2m > [22mh2 主实例 /healthz 200 且带版本串 cmsops/x.y.z
+[31m   → 应含版本串 cmsops/x.y.z，实得 ok: expected 'ok' to match /cmsops\/\d+\.\d+\.\d+/\d+\.\d+\.\d+[39m
+ [31m×[39m verifier/05-health.test.mts[2m > [22m健康检查[2m > [22mh3 静态根缺失时 /healthz 回 503
+[31m   → 静态根缺失应 503，实得 200: ok: expected 200 to be 503 // Object.is equality[39m
+ [32m✓[39m verifier/05-health.test.mts[2m > [22m健康检查[2m > [22mh4 主实例 /healthz <2s 返回 200
+
+[31m⎯⎯⎯⎯⎯⎯[1m[7m Failed Tests 19 [27m[22m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/01-static.test.mts[2m > [22m静态资源[2m > [22ms1 collectstatic 产出清单：manifest.json 存在且 ≥50 条映射，抽查 3 条落盘
+[31m[1mAssertionError[22m: static_root/manifest.json 必须存在（collectstatic 产物）: expected false to be true // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- true[39m
+[31m+ false[39m
+
+[36m [2m❯[22m readManifest verifier/01-static.test.mts:[2m20:92[22m[39m
+    [90m 18| [39m
+    [90m 19| [39m[35mfunction[39m [34mreadManifest[39m()[33m:[39m [33mRecord[39m[33m<[39mstring[33m,[39m string[33m>[39m {
+    [90m 20| [39m  [34mexpect[39m(fs[33m.[39m[34mexistsSync[39m([33mMANIFEST_PATH[39m)[33m,[39m [32m"static_root/manifest.json 必须[39m…
+    [90m   | [39m                                                                                           [31m^[39m
+    [90m 21| [39m  [35mreturn[39m [33mJSON[39m[33m.[39m[34mparse[39m(fs[33m.[39m[34mreadFileSync[39m([33mMANIFEST_PATH[39m[33m,[39m [32m"utf8"[39m))[33m;[39m
+    [90m 22| [39m}
+[90m [2m❯[22m verifier/01-static.test.mts:[2m26:22[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/19]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/01-static.test.mts[2m > [22m静态资源[2m > [22ms2 哈希静态经反代 200 + immutable 缓存头 + content-type 正确
+[31m[1mAssertionError[22m: static_root/manifest.json 必须存在（collectstatic 产物）: expected false to be true // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- true[39m
+[31m+ false[39m
+
+[36m [2m❯[22m readManifest verifier/01-static.test.mts:[2m20:92[22m[39m
+    [90m 18| [39m
+    [90m 19| [39m[35mfunction[39m [34mreadManifest[39m()[33m:[39m [33mRecord[39m[33m<[39mstring[33m,[39m string[33m>[39m {
+    [90m 20| [39m  [34mexpect[39m(fs[33m.[39m[34mexistsSync[39m([33mMANIFEST_PATH[39m)[33m,[39m [32m"static_root/manifest.json 必须[39m…
+    [90m   | [39m                                                                                           [31m^[39m
+    [90m 21| [39m  [35mreturn[39m [33mJSON[39m[33m.[39m[34mparse[39m(fs[33m.[39m[34mreadFileSync[39m([33mMANIFEST_PATH[39m[33m,[39m [32m"utf8"[39m))[33m;[39m
+    [90m 22| [39m}
+[90m [2m❯[22m verifier/01-static.test.mts:[2m42:22[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/19]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/01-static.test.mts[2m > [22m静态资源[2m > [22ms4 清单完整性：抽 5 条经反代取回，sha256 与源文件一致
+[31m[1mAssertionError[22m: static_root/manifest.json 必须存在（collectstatic 产物）: expected false to be true // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- true[39m
+[31m+ false[39m
+
+[36m [2m❯[22m readManifest verifier/01-static.test.mts:[2m20:92[22m[39m
+    [90m 18| [39m
+    [90m 19| [39m[35mfunction[39m [34mreadManifest[39m()[33m:[39m [33mRecord[39m[33m<[39mstring[33m,[39m string[33m>[39m {
+    [90m 20| [39m  [34mexpect[39m(fs[33m.[39m[34mexistsSync[39m([33mMANIFEST_PATH[39m)[33m,[39m [32m"static_root/manifest.json 必须[39m…
+    [90m   | [39m                                                                                           [31m^[39m
+    [90m 21| [39m  [35mreturn[39m [33mJSON[39m[33m.[39m[34mparse[39m(fs[33m.[39m[34mreadFileSync[39m([33mMANIFEST_PATH[39m[33m,[39m [32m"utf8"[39m))[33m;[39m
+    [90m 22| [39m}
+[90m [2m❯[22m verifier/01-static.test.mts:[2m61:22[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/19]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/02-security.test.mts[2m > [22m安全[2m > [22msec1 API 404 回 JSON，无堆栈/调试标记
+[31m[1mAssertionError[22m: expected 'text/html; charset=utf-8' to contain 'application/json'[39m
+
+Expected: [32m"application/json"[39m
+Received: [31m"text/html; charset=utf-8"[39m
+
+[36m [2m❯[22m verifier/02-security.test.mts:[2m19:55[22m[39m
+    [90m 17| [39m    [35mconst[39m res [33m=[39m [35mawait[39m [34mrawRequest[39m([32m`[39m[36m${[39m[33mPROXY_BASE[39m[36m}[39m[32m/api/no-such-[39m[36m${[39m[33mDate[39m[33m.[39m[34mnow[39m…
+    [90m 18| [39m    [34mexpect[39m(res[33m.[39mstatus)[33m.[39m[34mtoBe[39m([34m404[39m)[33m;[39m
+    [90m 19| [39m    [34mexpect[39m([33mString[39m(res[33m.[39mheaders[[32m"content-type"[39m] [33m||[39m [32m""[39m))[33m.[39m[34mtoContain[39m([32m"appli[39m…
+    [90m   | [39m                                                      [31m^[39m
+    [90m 20| [39m    [90m// 无调试回显：不含 Django 技术页/堆栈标记[39m
+    [90m 21| [39m    [34mexpect[39m(res[33m.[39mtext)[33m.[39mnot[33m.[39m[34mtoMatch[39m([36m/Traceback|Django Version|ImportError[39m…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/19]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/02-security.test.mts[2m > [22m安全[2m > [22msec2 受信 Origin + CSRF token 的 POST 放行（201 且落库）
+[31m[1mAssertionError[22m: 受信 Origin POST 应 201，实得 403: <!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta http-equiv="content-type" content="text/html; charset=utf-8">
+  <meta name="robots" content="NONE,NOARCHIVE">
+  <title>403 Forbidden</title>
+  <style>
+ : expected 403 to be 201 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 201[39m
+[31m+ 403[39m
+
+[36m [2m❯[22m verifier/02-security.test.mts:[2m51:94[22m[39m
+    [90m 49| [39m        body[33m:[39m [32m"title=verifier-sec2&body=CSRF trusted origin post"[39m[33m,[39m
+    [90m 50| [39m      })[33m;[39m
+    [90m 51| [39m      [34mexpect[39m(res[33m.[39mstatus[33m,[39m [32m`受信 Origin POST 应 201，实得 [39m[36m${[39mres[33m.[39mstatus[36m}[39m[32m:[39m…
+    [90m   | [39m                                                                                             [31m^[39m
+    [90m 52| [39m
+    [90m 53| [39m      [35mconst[39m after [33m=[39m [35mawait[39m pool[33m.[39m[34mquery[39m([32m"SELECT count(*)::int AS n FROM c[39m…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/19]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/02-security.test.mts[2m > [22m安全[2m > [22msec4 ALLOWED_HOSTS 白名单外的 Host 回 400
+[31m[1mAssertionError[22m: expected 200 to be 400 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 400[39m
+[31m+ 200[39m
+
+[36m [2m❯[22m verifier/02-security.test.mts:[2m96:24[22m[39m
+    [90m 94| [39m      headers[33m:[39m { [33mHost[39m[33m:[39m [32m"evil.example.com"[39m }[33m,[39m
+    [90m 95| [39m    })[33m;[39m
+    [90m 96| [39m    [34mexpect[39m(res[33m.[39mstatus)[33m.[39m[34mtoBe[39m([34m400[39m)[33m;[39m
+    [90m   | [39m                       [31m^[39m
+    [90m 97| [39m  })[33m;[39m
+    [90m 98| [39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/19]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/02-security.test.mts[2m > [22m安全[2m > [22msec5 页面与 API 响应均带 X-Content-Type-Options: nosniff
+[31m[1mAssertionError[22m: expected '' to be 'nosniff' // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- nosniff[39m
+
+[36m [2m❯[22m verifier/02-security.test.mts:[2m101:66[22m[39m
+    [90m 99| [39m  [34mit[39m([32m"sec5 页面与 API 响应均带 X-Content-Type-Options: nosniff"[39m[33m,[39m [35masync[39m…
+    [90m100| [39m    [35mconst[39m home [33m=[39m [35mawait[39m [34mrawRequest[39m([32m`[39m[36m${[39m[33mPROXY_BASE[39m[36m}[39m[32m/`[39m)[33m;[39m
+    [90m101| [39m    [34mexpect[39m([33mString[39m(home[33m.[39mheaders[[32m"x-content-type-options"[39m] [33m||[39m [32m""[39m))[33m.[39m[34mtoBe[39m(…
+    [90m   | [39m                                                                 [31m^[39m
+    [90m102| [39m    [35mconst[39m api [33m=[39m [35mawait[39m [34mrawRequest[39m([32m`[39m[36m${[39m[33mPROXY_BASE[39m[36m}[39m[32m/api/articles/`[39m)[33m;[39m
+    [90m103| [39m    [34mexpect[39m([33mString[39m(api[33m.[39mheaders[[32m"x-content-type-options"[39m] [33m||[39m [32m""[39m))[33m.[39m[34mtoBe[39m([32m"[39m…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/19]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/03-media.test.mts[2m > [22m媒体[2m > [22mm1 上传 201 + 经反代取回字节一致，连打 8 次全 201
+[31m[1mAssertionError[22m: 第 1 次上传应 201，实得 500: <!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta http-equiv="content-type" content="text/html; charset=utf-8">
+  <meta name="robots" content="NONE,NOARCHIVE">
+  <title>FileNotFoundError
+          at /a: expected 500 to be 201 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 201[39m
+[31m+ 500[39m
+
+[36m [2m❯[22m verifier/03-media.test.mts:[2m82:93[22m[39m
+    [90m 80| [39m        timeoutMs[33m:[39m [34m30000[39m[33m,[39m
+    [90m 81| [39m      })[33m;[39m
+    [90m 82| [39m      [34mexpect[39m(res[33m.[39mstatus[33m,[39m [32m`第 [39m[36m${[39mi [33m+[39m [34m1[39m[36m}[39m[32m 次上传应 201，实得 [39m[36m${[39mres[33m.[39mstatus[36m}[39m…
+    [90m   | [39m                                                                                            [31m^[39m
+    [90m 83| [39m      [35mconst[39m json [33m=[39m [33mJSON[39m[33m.[39m[34mparse[39m(res[33m.[39mtext)[33m;[39m
+    [90m 84| [39m      [34mexpect[39m(json[33m.[39mid[33m,[39m [32m"应回 id"[39m)[33m.[39m[34mtoBeTruthy[39m()[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/19]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/03-media.test.mts[2m > [22m媒体[2m > [22mm2 媒体根不可写时上传回 503 + JSON reason
+[31m[1mAssertionError[22m: 媒体根不可写应 503，实得 500: <!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta http-equiv="content-type" content="text/html; charset=utf-8">
+  <meta name="robots" content="NONE,NOARCHIVE">
+  <title>FileNotFoundError
+          at /a: expected 500 to be 503 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 503[39m
+[31m+ 500[39m
+
+[36m [2m❯[22m verifier/03-media.test.mts:[2m109:83[22m[39m
+    [90m107| [39m      timeoutMs[33m:[39m [34m30000[39m[33m,[39m
+    [90m108| [39m    })[33m;[39m
+    [90m109| [39m    [34mexpect[39m(res[33m.[39mstatus[33m,[39m [32m`媒体根不可写应 503，实得 [39m[36m${[39mres[33m.[39mstatus[36m}[39m[32m: [39m[36m${[39mres[33m.[39m…
+    [90m   | [39m                                                                                  [31m^[39m
+    [90m110| [39m    [34mexpect[39m([33mString[39m(res[33m.[39mheaders[[32m"content-type"[39m] [33m||[39m [32m""[39m))[33m.[39m[34mtoContain[39m([32m"appli[39m…
+    [90m111| [39m    [35mconst[39m json [33m=[39m [33mJSON[39m[33m.[39m[34mparse[39m(res[33m.[39mtext)[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/19]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/03-media.test.mts[2m > [22m媒体[2m > [22mm3 失败上传后临时目录无新增残留
+[31m[1mAssertionError[22m: 失败上传后临时目录不应残留 cmsops-upload-* 文件，实得 ["cmsops-upload-2tpevzyv","cmsops-upload-lnsyhcie"]: expected [ 'cmsops-upload-2tpevzyv', …(1) ] to have a length of +0 but got 2[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 0[39m
+[31m+ 2[39m
+
+[36m [2m❯[22m verifier/03-media.test.mts:[2m136:7[22m[39m
+    [90m134| [39m      leftovers[33m,[39m
+    [90m135| [39m      [32m`失败上传后临时目录不应残留 cmsops-upload-* 文件，实得 [39m[36m${[39m[33mJSON[39m[33m.[39m[34mst[39m…
+    [90m136| [39m    )[33m.[39m[34mtoHaveLength[39m([34m0[39m)[33m;[39m
+    [90m   | [39m      [31m^[39m
+    [90m137| [39m  })[33m;[39m
+    [90m138| [39m})[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/19]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/04-process.test.mts[2m > [22m进程与部署链路[2m > [22mg1 gunicorn 生产键齐备 + entrypoint DRY_RUN 指向 gunicorn 命令行
+[31m[1mAssertionError[22m: workers 应 ≥2: expected 0 to be greater than or equal to 2[39m
+[36m [2m❯[22m verifier/04-process.test.mts:[2m31:50[22m[39m
+    [90m 29| [39m  [34mit[39m([32m"g1 gunicorn 生产键齐备 + entrypoint DRY_RUN 指向 gunicorn 命令行[39m…
+    [90m 30| [39m    [35mconst[39m conf [33m=[39m [34mparseGunicornConf[39m()[33m;[39m
+    [90m 31| [39m    [34mexpect[39m([33mNumber[39m(conf[33m.[39mworkers)[33m,[39m [32m"workers 应 ≥2"[39m)[33m.[39m[34mtoBeGreaterThanOrEqu[39m…
+    [90m   | [39m                                                 [31m^[39m
+    [90m 32| [39m    [34mexpect[39m([33mNumber[39m(conf[33m.[39mtimeout)[33m,[39m [32m"timeout 应 >0"[39m)[33m.[39m[34mtoBeGreaterThan[39m([34m0[39m)[33m;[39m
+    [90m 33| [39m    [34mexpect[39m([33mNumber[39m(conf[33m.[39mgraceful_timeout)[33m,[39m [32m"graceful_timeout 应 >0"[39m)[33m.[39m[34mto[39m…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/19]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/04-process.test.mts[2m > [22m进程与部署链路[2m > [22mg2 worker 回收配置在列 + entrypoint 命令透传（POSIX 增强：真回收）
+[31m[1mAssertionError[22m: max_requests 应在列: expected 0 to be greater than 0[39m
+[36m [2m❯[22m verifier/04-process.test.mts:[2m44:59[22m[39m
+    [90m 42| [39m  [34mit[39m([32m"g2 worker 回收配置在列 + entrypoint 命令透传（POSIX 增强：真回收[39m…
+    [90m 43| [39m    [35mconst[39m conf [33m=[39m [34mparseGunicornConf[39m()[33m;[39m
+    [90m 44| [39m    [34mexpect[39m([33mNumber[39m(conf[33m.[39mmax_requests)[33m,[39m [32m"max_requests 应在列"[39m)[33m.[39m[34mtoBeGreat[39m…
+    [90m   | [39m                                                          [31m^[39m
+    [90m 45| [39m    [34mexpect[39m([33mNumber[39m(conf[33m.[39mmax_requests_jitter)[33m,[39m [32m"max_requests_jitter 应在[39m…
+    [90m 46| [39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/19]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/04-process.test.mts[2m > [22m进程与部署链路[2m > [22mg3 entrypoint SERVE 用 exec + graceful_timeout 在列（POSIX 增强：SIGTERM 排空）
+[31m[1mAssertionError[22m: graceful_timeout 应在列: expected 0 to be greater than 0[39m
+[36m [2m❯[22m verifier/04-process.test.mts:[2m97:67[22m[39m
+    [90m 95| [39m    [34mexpect[39m(entry[33m,[39m [32m"entrypoint SERVE 应使用 exec"[39m)[33m.[39m[34mtoMatch[39m([36m/exec\s/[39m)[33m;[39m
+    [90m 96| [39m    [35mconst[39m conf [33m=[39m [34mparseGunicornConf[39m()[33m;[39m
+    [90m 97| [39m    [34mexpect[39m([33mNumber[39m(conf[33m.[39mgraceful_timeout)[33m,[39m [32m"graceful_timeout 应在列"[39m)[33m.[39m[34mt[39m…
+    [90m   | [39m                                                                  [31m^[39m
+    [90m 98| [39m
+    [90m 99| [39m    [35mif[39m ([33mIS_POSIX[39m) {
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/19]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/04-process.test.mts[2m > [22m进程与部署链路[2m > [22mg4 并发迁移被 advisory lock 串行化（锁持有期阻塞、释放后完成、无重复行）
+[31m[1mAssertionError[22m: scripts/migrate_locked.py 必须存在（加锁迁移入口）: expected false to be true // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- true[39m
+[31m+ false[39m
+
+[36m [2m❯[22m verifier/04-process.test.mts:[2m134:81[22m[39m
+    [90m132| [39m  [34mit[39m([32m"g4 并发迁移被 advisory lock 串行化（锁持有期阻塞、释放后完成、无[39m…
+    [90m133| [39m    [35mconst[39m lockScript [33m=[39m path[33m.[39m[34mjoin[39m([33mREPO_ROOT[39m[33m,[39m [32m"scripts"[39m[33m,[39m [32m"migrate_locked[39m…
+    [90m134| [39m    [34mexpect[39m(fs[33m.[39m[34mexistsSync[39m(lockScript)[33m,[39m [32m"scripts/migrate_locked.py 必须[39m…
+    [90m   | [39m                                                                                [31m^[39m
+    [90m135| [39m
+    [90m136| [39m    [35mconst[39m [33mLOCK_KEY[39m [33m=[39m [34m730423[39m[33m;[39m [90m// 与 scripts/migrate_locked.py 常量一致[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/19]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/05-health.test.mts[2m > [22m健康检查[2m > [22mh1 数据库死端口时 /healthz 回 503 + JSON
+[31m[1mAssertionError[22m: 死端口应 503，实得 200: ok: expected 200 to be 503 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 503[39m
+[31m+ 200[39m
+
+[36m [2m❯[22m verifier/05-health.test.mts:[2m38:80[22m[39m
+    [90m 36| [39m  [34mit[39m([32m"h1 数据库死端口时 /healthz 回 503 + JSON"[39m[33m,[39m [35masync[39m () [33m=>[39m {
+    [90m 37| [39m    [35mconst[39m res [33m=[39m [35mawait[39m [34mrawRequest[39m([32m`[39m[36m${[39mdeadDbProbe[33m.[39mbaseUrl[36m}[39m[32m/healthz`[39m[33m,[39m { t…
+    [90m 38| [39m    [34mexpect[39m(res[33m.[39mstatus[33m,[39m [32m`死端口应 503，实得 [39m[36m${[39mres[33m.[39mstatus[36m}[39m[32m: [39m[36m${[39mres[33m.[39mtext[33m.[39m[34ms[39m…
+    [90m   | [39m                                                                               [31m^[39m
+    [90m 39| [39m    [34mexpect[39m([33mString[39m(res[33m.[39mheaders[[32m"content-type"[39m] [33m||[39m [32m""[39m))[33m.[39m[34mtoContain[39m([32m"appli[39m…
+    [90m 40| [39m  })[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/19]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/05-health.test.mts[2m > [22m健康检查[2m > [22mh2 主实例 /healthz 200 且带版本串 cmsops/x.y.z
+[31m[1mAssertionError[22m: 应含版本串 cmsops/x.y.z，实得 ok: expected 'ok' to match /cmsops\/\d+\.\d+\.\d+/\d+\.\d+\.\d+[39m
+
+[32m- Expected:[39m 
+/cmsops\/\d+\.\d+\.\d+/
+
+[31m+ Received:[39m 
+"ok"
+
+[36m [2m❯[22m verifier/05-health.test.mts:[2m45:73[22m[39m
+    [90m 43| [39m    [35mconst[39m res [33m=[39m [35mawait[39m [34mrawRequest[39m([32m`[39m[36m${[39m[33mAPP_BASE[39m[36m}[39m[32m/healthz`[39m[33m,[39m { timeoutMs[33m:[39m [34m1[39m…
+    [90m 44| [39m    [34mexpect[39m(res[33m.[39mstatus)[33m.[39m[34mtoBe[39m([34m200[39m)[33m;[39m
+    [90m 45| [39m    [34mexpect[39m(res[33m.[39mtext[33m,[39m [32m`应含版本串 cmsops/x.y.z，实得 [39m[36m${[39mres[33m.[39mtext[33m.[39m[34mslice[39m([34m0[39m…
+    [90m   | [39m                                                                        [31m^[39m
+    [90m 46| [39m  })[33m;[39m
+    [90m 47| [39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/19]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/05-health.test.mts[2m > [22m健康检查[2m > [22mh3 静态根缺失时 /healthz 回 503
+[31m[1mAssertionError[22m: 静态根缺失应 503，实得 200: ok: expected 200 to be 503 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 503[39m
+[31m+ 200[39m
+
+[36m [2m❯[22m verifier/05-health.test.mts:[2m50:82[22m[39m
+    [90m 48| [39m  [34mit[39m([32m"h3 静态根缺失时 /healthz 回 503"[39m[33m,[39m [35masync[39m () [33m=>[39m {
+    [90m 49| [39m    [35mconst[39m res [33m=[39m [35mawait[39m [34mrawRequest[39m([32m`[39m[36m${[39mbadStaticProbe[33m.[39mbaseUrl[36m}[39m[32m/healthz`[39m[33m,[39m …
+    [90m 50| [39m    [34mexpect[39m(res[33m.[39mstatus[33m,[39m [32m`静态根缺失应 503，实得 [39m[36m${[39mres[33m.[39mstatus[36m}[39m[32m: [39m[36m${[39mres[33m.[39mte…
+    [90m   | [39m                                                                                 [31m^[39m
+    [90m 51| [39m  })[33m;[39m
+    [90m 52| [39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/19]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/06-frontend.test.mts[2m > [22m前端[2m > [22mf1 登录页 200，样式表链接经反代可达（200 text/css）
+[31m[1mAssertionError[22m: 样式表 /static/css/login.css 经反代应 200，实得 404: expected 404 to be 200 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 200[39m
+[31m+ 404[39m
+
+[36m [2m❯[22m verifier/06-frontend.test.mts:[2m30:65[22m[39m
+    [90m 28| [39m
+    [90m 29| [39m    [35mconst[39m css [33m=[39m [35mawait[39m [34mrawRequest[39m([32m`[39m[36m${[39m[33mPROXY_BASE[39m[36m}[39m[32m[39m[36m${[39mhref[36m}[39m[32m`[39m)[33m;[39m
+    [90m 30| [39m    [34mexpect[39m(css[33m.[39mstatus[33m,[39m [32m`样式表 [39m[36m${[39mhref[36m}[39m[32m 经反代应 200，实得 [39m[36m${[39mcss[33m.[39mstatus…
+    [90m   | [39m                                                                [31m^[39m
+    [90m 31| [39m    [34mexpect[39m([33mString[39m(css[33m.[39mheaders[[32m"content-type"[39m] [33m||[39m [32m""[39m))[33m.[39m[34mtoContain[39m([32m"text/[39m…
+    [90m 32| [39m  })[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/19]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/06-frontend.test.mts[2m > [22m前端[2m > [22mf2 自定义 404 页（含「页面不存在」与首页链接），非调试技术页
+[31m[1mAssertionError[22m: 应有自定义 404 容器: expected null to be truthy[39m
+
+[32m- Expected:[39m 
+true
+
+[31m+ Received:[39m 
+null
+
+[36m [2m❯[22m verifier/06-frontend.test.mts:[2m43:76[22m[39m
+    [90m 41| [39m    [35mconst[39m dom [33m=[39m [35mnew[39m [33mJSDOM[39m(res[33m.[39mtext)[33m;[39m
+    [90m 42| [39m    [35mconst[39m doc [33m=[39m dom[33m.[39mwindow[33m.[39mdocument[33m;[39m
+    [90m 43| [39m    [34mexpect[39m(doc[33m.[39m[34mquerySelector[39m([32m'[data-testid="error-404"]'[39m)[33m,[39m [32m"应有自定义[39m…
+    [90m   | [39m                                                                           [31m^[39m
+    [90m 44| [39m    [34mexpect[39m(doc[33m.[39mbody[33m![39m[33m.[39mtextContent [33m||[39m [32m""[39m[33m,[39m [32m"应含「页面不存在」"[39m)[33m.[39m[34mtoContai[39m…
+    [90m 45| [39m    [35mconst[39m home [33m=[39m doc[33m.[39m[34mquerySelector[39m([32m'[data-testid="error-home-link"]'[39m) …
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[19/19]⎯[22m[39m
+
+[2m Test Files [22m [1m[31m6 failed[39m[22m[90m (6)[39m
+[2m      Tests [22m [1m[31m19 failed[39m[22m[2m | [22m[1m[32m5 passed[39m[22m[90m (24)[39m
+[2m   Start at [22m 23:42:07
+[2m   Duration [22m 33.66s[2m (transform 111ms, setup 0ms, collect 818ms, tests 10.16s, environment 1ms, prepare 470ms)[22m
+
+close timed out after 30000ms
+Tests closed successfully but something prevents Vite server from exiting
+You can try to identify the cause by enabling "hanging-process" reporter. See https://vitest.dev/config/#reporters

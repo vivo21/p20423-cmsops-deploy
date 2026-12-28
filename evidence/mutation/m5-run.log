@@ -1,0 +1,54 @@
+
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.9 [39m[90mD:/ClawHunt/deliverables/p20423-cmsops-deploy[39m
+
+[global-setup] cleaned leftover pid(s) 21152 on port 8173 (应用主实例)
+[global-setup] ports 8173/8174 free
+[global-setup] database cmsops recreated
+Operations to perform:
+  Apply all migrations: admin, auth, cms, contenttypes, sessions
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+  Applying auth.0001_initial... OK
+  Applying admin.0001_initial... OK
+  Applying admin.0002_logentry_remove_auto_add... OK
+  Applying admin.0003_logentry_add_action_flag_choices... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying cms.0001_initial... OK
+  Applying sessions.0001_initial... OK
+seed_demo 完成：12 栏目 / 40 用户 / 800 文章 / 60 图片（seed=20261226）
+[global-setup] migrated + seeded (SEED=20261226)
+[global-setup] app + proxy up
+ [31m❯[39m verifier/06-frontend.test.mts [2m([22m[2m3 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 823[2mms[22m[39m
+[31m   [31m×[31m 前端[2m > [22mf3 admin 文章分页：p=2 有 p=1/p=3 链接且行数 ≤20[33m 701[2mms[22m[31m[39m
+[31m     → admin 第 2 页行数应 ≤20，实得 100: expected 100 to be less than or equal to 20[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[1m[7m Failed Tests 1 [27m[22m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/06-frontend.test.mts[2m > [22m前端[2m > [22mf3 admin 文章分页：p=2 有 p=1/p=3 链接且行数 ≤20
+[31m[1mAssertionError[22m: admin 第 2 页行数应 ≤20，实得 100: expected 100 to be less than or equal to 20[39m
+[36m [2m❯[22m verifier/06-frontend.test.mts:[2m95:65[22m[39m
+    [90m 93| [39m    [90m// 列表行数 ≤20（list_per_page=20）且 >0（tbody 内恰为数据行，表头[39m…
+    [90m 94| [39m    [35mconst[39m rows [33m=[39m doc[33m.[39m[34mquerySelectorAll[39m([32m"#result_list tbody tr"[39m)[33m;[39m
+    [90m 95| [39m    [34mexpect[39m(rows[33m.[39mlength[33m,[39m [32m`admin 第 2 页行数应 ≤20，实得 [39m[36m${[39mrows[33m.[39mlength[36m}[39m[32m`[39m…
+    [90m   | [39m                                                                [31m^[39m
+    [90m 96| [39m    [34mexpect[39m(rows[33m.[39mlength[33m,[39m [32m"第 2 页应有数据行"[39m)[33m.[39m[34mtoBeGreaterThan[39m([34m0[39m)[33m;[39m
+    [90m 97| [39m  })[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m2 passed[39m[22m[90m (3)[39m
+[2m   Start at [22m 09:37:08
+[2m   Duration [22m 25.77s[2m (transform 68ms, setup 0ms, collect 534ms, tests 823ms, environment 0ms, prepare 68ms)[22m
+
