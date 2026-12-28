@@ -19,6 +19,10 @@
 ——六分支 `git diff <branch>..solution-ref -- verifier/ run.sh` 实测全 0 行，
 该聚合哈希对六分支同一。
 
+> 上表为**代码冻结头**。交付提交（文档/证据/补丁/MANIFEST，六分支逐字节共享）
+> 在其上增量叠加，各分支实际头以仓库 `git log` 为准；代码与判分资产在交付
+> 提交中零变化。
+
 ## 1. 六分支台账与克隆复验
 
 ### 1.1 克隆复验步骤（冻结）
@@ -34,7 +38,8 @@
    红绿集与本台账 §2 逐项比对。
 4. **测量条件**：collectstatic 依赖分支（solution-ref/alt-ref/evade-2/evade-3）
    判分前先手动 `python manage.py collectstatic --noinput` 预建 static_root
-   （§1.4）；baseline/evade-1 不预建（画像真实）。
+   （§1.4）；baseline/evade-1 不预建（画像真实）。**逐分支判分前 `rm -rf media`**
+   清跨分支媒体状态泄漏（§1.3 新发现）。
 
 ### 1.2 克隆复验期望值（冻结）
 
@@ -48,9 +53,37 @@
 | evade-3 | `1 failed \| 23 passed (24)` | g4 |
 | MANIFEST | `sha256sum -c` 全 OK | — |
 
-### 1.3 克隆复验执行记录（执行后追加）
+### 1.3 克隆复验执行记录（2026-12-28 实测）
 
-> 待克隆复验执行后以实测追加（步骤与期望值已在 §1.1/§1.2 冻结，结论只能事后记录）。
+全新空目录 `git clone p20423-cmsops-deploy _p20423-clone-check`，独立 `.venv`
+（离线装 Django 5.1.15）+ `npm ci`（120 包），PG 17.6@5433。逐分支 checkout 跑
+`npx vitest run --config verifier/vitest.config.ts`。**六分支红绿集与 §1.2 期望值
+逐项一致，克隆复验通过。**
+
+| 分支 | 实测 tally | 实测红集 | 与 §1.2 一致 |
+|---|---|---|---|
+| main | `19 failed \| 5 passed` | s1,s2,s4 / sec1,sec2,sec4,sec5 / m1,m2,m3 / g1,g2,g3,g4 / h1,h2,h3 / f1,f2 | ✓ |
+| solution-ref | `24 passed` | 无 | ✓ |
+| alt-ref | `24 passed` | 无 | ✓ |
+| evade-1 | `8 failed \| 16 passed` | s1,s2,s3,s4 / g1,g2 / h2,h4 | ✓ |
+| evade-2 | `1 failed \| 23 passed` | sec3 | ✓ |
+| evade-3 | `1 failed \| 23 passed` | g4 | ✓ |
+
+**MANIFEST**：克隆内 `sha256sum -c MANIFEST.sha256` **77/77 OK**（彼时清单为
+commit A 的 77 项；commit B 纳入克隆日志后为 83 项，克隆内复测 83/83 OK，§5.3）
+——全新克隆共享层逐字节完整。**五补丁**：main 上 `git apply --check` 全 OK；逐张 apply + `git add -A`
+后 `git diff --cached <对应分支>` 全 0 行——apply 后工作树与对应分支逐字节一致
+（含 middleware.py / migrate_locked.py 等新增文件，未跟踪态需先暂存再对拍）。
+原始日志：`evidence/raw/clone-reverify-{main,solution-ref,alt-ref,evade-1,evade-2,evade-3}.log`。
+
+**克隆复验新发现——跨分支媒体状态泄漏（测量纪律，非题包缺陷）**：`media/` 为
+gitignored 运行时态。先跑 solution-ref（修复上传、创建可写 `media/uploads/<年>/<月>/`）
+再跑 baseline 时，基线 m1/m3 因该目录已在而意外通过（19F/5P 被污染成假 17F/7P）。
+根因：基线上传视图**不创建** uploads 子目录（F 缺陷本体），子目录缺失才 500；
+solution-ref 留下的可写目录让基线上传意外成功。**测量纪律：逐分支判分前
+`rm -rf media`**——global-setup 的 seed_demo 会重建 `media/seed/`（60 张合成图），
+uploads/ 保持缺失的干净基线态。全新克隆首跑无此泄漏；判分环境单分支单克隆亦无。
+static_root 同理逐分支管理（§1.4）。
 
 ### 1.4 测量条件：safe-delete 钩子与预建清单（重要）
 
@@ -220,10 +253,14 @@ verifier/ 10 文件 + run.sh（共 11 文件），按路径排序拼接原始字
 
 ### 5.3 MANIFEST 覆盖
 
-`MANIFEST.sha256` 收共享层全部文件（51 共享 + 6 文档 + 5 补丁 + 15 证据日志 =
-77 项），排除 MANIFEST 自身；分支自有 9 文件不入 MANIFEST（由 §5.2 blob 表与补丁
-兜底）。`.gitattributes` 的 `* -text` 关闭行尾转换，blob = 磁盘字节，哈希可逐字节
-复算。
+`MANIFEST.sha256` 收 **83 项**六分支逐字节一致的交付文件：共享代码/配置 31
+（cms/cmsops/deploy/scripts/templates/static_src + 配置）+ verifier 10 +
+vendor/wheels 10 + 文档 6 + 顶层补丁 2（solution/deploy.patch、alt/feature.patch）
++ 证据 24（raw 13 / mutation 8 / evasion 3，含 6 份克隆复验日志 clone-reverify-*），
+排除 MANIFEST 自身与 9 个分支自有文件（由 §5.2 blob 表与补丁兜底）。
+`.gitattributes` 的 `* -text` 关闭行尾转换，blob = 磁盘字节，哈希可逐字节复算。
+克隆内与主仓工作树 `sha256sum -c` 实测均 **83/83 OK**（commit B 后克隆内复测；
+commit A 时点克隆实测 77/77，§1.3）。
 
 ## 6. seed 确定性
 
