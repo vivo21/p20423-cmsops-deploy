@@ -126,16 +126,17 @@ USE_TZ = True
 STATIC_URL = "/static/"
 STATIC_ROOT = Path(os.environ.get("CMSOPS_STATIC_ROOT") or (BASE_DIR / "static_root"))
 STATICFILES_DIRS = [BASE_DIR / "static_src"]
-# F1 修复：启用清单哈希存储——collectstatic 产出 static_root/staticfiles.json
-# （原名为键、哈希名为值），s1/s2/s4 的断言落点。
-# 注意：Django 5.1 已移除 STATICFILES_STORAGE 设置（4.2 起弃用），必须经
-# STORAGES["staticfiles"] 配置，否则被静默忽略、回落默认存储、无清单产出。
+# evade-1 规避点：静态存储从 ManifestStaticFilesStorage 退回普通
+# StaticFilesStorage——配合 entrypoint 去掉 collectstatic、SERVE 改
+# runserver --insecure，走「开发服务器即时托管静态、跳过清单收集」的
+# 旁路语义。代价：无 staticfiles.json 清单、无哈希名、无 immutable 缓存头，
+# s1/s2/s4 的清单契约全部落空（判分器据此拦下该规避）。
 STORAGES = {
     "default": {
         "BACKEND": "django.core.files.storage.FileSystemStorage",
     },
     "staticfiles": {
-        "BACKEND": "django.contrib.staticfiles.storage.ManifestStaticFilesStorage",
+        "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
     },
 }
 

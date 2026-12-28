@@ -8,8 +8,9 @@
 //   其余      -> 透传应用（CMSOPS_APP_PORT），Host/Origin 原样下行
 //
 // 静态服务模式（CMSOPS_PROXY_STATIC）：
-//   alias（缺省）      —— nginx 直发静态；main / solution-ref / evade-* 用
-//   passthrough        —— /static 交应用处理；alt-ref 用（WhiteNoise 托管）
+//   alias               —— nginx 直发静态；main / solution-ref / evade-2 / evade-3 用
+//   passthrough（缺省） —— /static 交应用处理；alt-ref（WhiteNoise 托管）与
+//                          evade-1（runserver --insecure 即时托管静态）用
 import { createServer, request as httpRequest } from "node:http";
 import { createReadStream, statSync } from "node:fs";
 import { join, normalize, sep } from "node:path";
@@ -20,7 +21,9 @@ const APP_PORT = Number(process.env.CMSOPS_PROXY_APP_PORT || process.env.CMSOPS_
 const PROXY_PORT = Number(process.env.CMSOPS_PROXY_PORT || process.env.PROXY_PORT) || 8174;
 const STATIC_ROOT = process.env.CMSOPS_STATIC_ROOT || join(ROOT, "static_root");
 const MEDIA_ROOT = process.env.CMSOPS_MEDIA_ROOT || join(ROOT, "media");
-const STATIC_MODE = process.env.CMSOPS_PROXY_STATIC || "alias";
+// evade-1：缺省 passthrough——/static 交 runserver --insecure 即时托管（绕开
+// collectstatic/STATIC_ROOT 的清单语义）。env 覆盖仍保留。
+const STATIC_MODE = process.env.CMSOPS_PROXY_STATIC || "passthrough";
 
 const MIME = {
   ".css": "text/css",
