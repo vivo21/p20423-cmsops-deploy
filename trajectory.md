@@ -26,6 +26,9 @@
   deploy/ + proxy.mjs + 八故障注入。
 - 判分资产（74a47f5 前的迭代）：verifier 六文件 24 例 + harness/global-setup。
   基线台账经 5 轮跑对齐（baseline_run1–5），最终 19 红/5 绿与承诺逐例吻合。
+  审核轮补记：run1–5 中有日志早于 verifier 最终修订（74a47f5，s1 用例名当时仍为
+  manifest.json）；已用当前 verifier 在全新克隆 main 上重跑为 run6 并替换旧日志
+  （19F/5P 逐例一致，见 EVIDENCE §2）。
 - **g5 基线绿的论证**（DESIGN §4 红绿合计核对）：基线 seed 本身按 slug 去重、
   单进程 runserver 下 prep 二次跑无迁移竞争——g5 在基线确实能过。进程组因此
   4F1G（g1–g4 红、g5 绿），合计 19 红成立。
