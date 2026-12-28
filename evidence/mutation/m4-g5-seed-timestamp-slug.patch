@@ -1,0 +1,15 @@
+diff --git a/cms/management/commands/seed_demo.py b/cms/management/commands/seed_demo.py
+index 0912520..1c3a0b6 100644
+--- a/cms/management/commands/seed_demo.py
++++ b/cms/management/commands/seed_demo.py
+@@ -122,8 +122,9 @@ class Command(BaseCommand):
+         existing = set(Article.objects.values_list("slug", flat=True))
+         base_time = datetime(2026, 11, 1, 9, 0, 0, tzinfo=timezone.utc)
+         made = 0
++        run_tag = datetime.now().strftime("%Y%m%d%H%M%S%f")  # MUT-PROBE M4: 运行级 nonce——模拟「seed 用非确定性 ID」的真实回归
+         for idx in range(1, N_ARTICLES + 1):
+-            slug = "seed-article-{:04d}".format(idx)
++            slug = "seed-article-{:04d}-{}".format(idx, run_tag)  # MUT-PROBE M4: slug 带运行时间戳→重跑生成全新 slug，绕开 existing 去重与 slug 唯一约束→真正插入新行→计数变化，g5 幂等断言必红
+             if slug in existing:
+                 continue
+             head = TITLE_HEADS[rng.randrange(len(TITLE_HEADS))]

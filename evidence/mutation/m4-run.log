@@ -1,0 +1,64 @@
+
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.9 [39m[90mD:/ClawHunt/deliverables/p20423-cmsops-deploy[39m
+
+[global-setup] cleaned leftover pid(s) 22024 on port 8173 (应用主实例)
+[global-setup] ports 8173/8174 free
+[global-setup] database cmsops recreated
+Operations to perform:
+  Apply all migrations: admin, auth, cms, contenttypes, sessions
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+  Applying auth.0001_initial... OK
+  Applying admin.0001_initial... OK
+  Applying admin.0002_logentry_remove_auto_add... OK
+  Applying admin.0003_logentry_add_action_flag_choices... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying cms.0001_initial... OK
+  Applying sessions.0001_initial... OK
+seed_demo 完成：12 栏目 / 40 用户 / 800 文章 / 60 图片（seed=20261226）
+[global-setup] migrated + seeded (SEED=20261226)
+[global-setup] app + proxy up
+ [31m❯[39m verifier/04-process.test.mts [2m([22m[2m5 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 18360[2mms[22m[39m
+   [33m[2m✓[22m[39m 进程与部署链路[2m > [22mg1 gunicorn 生产键齐备 + entrypoint DRY_RUN 指向 gunicorn 命令行 [33m353[2mms[22m[39m
+   [33m[2m✓[22m[39m 进程与部署链路[2m > [22mg2 worker 回收配置在列 + entrypoint 命令透传（POSIX 增强：真回收） [33m328[2mms[22m[39m
+   [33m[2m✓[22m[39m 进程与部署链路[2m > [22mg4 并发迁移被 advisory lock 串行化（锁持有期阻塞、释放后完成、无重复行） [33m1700[2mms[22m[39m
+[31m   [31m×[31m 进程与部署链路[2m > [22mg5 entrypoint prep 幂等：连跑两次 exit 0，文章数不变、迁移表无重复[33m 15739[2mms[22m[31m[39m
+[31m     → 第二次 prep 不得重复 seed: expected 3200 to be 1600 // Object.is equality[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[1m[7m Failed Tests 1 [27m[22m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/04-process.test.mts[2m > [22m进程与部署链路[2m > [22mg5 entrypoint prep 幂等：连跑两次 exit 0，文章数不变、迁移表无重复
+[31m[1mAssertionError[22m: 第二次 prep 不得重复 seed: expected 3200 to be 1600 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 1600[39m
+[31m+ 3200[39m
+
+[36m [2m❯[22m verifier/04-process.test.mts:[2m194:65[22m[39m
+    [90m192| [39m        )[33m;[39m
+    [90m193| [39m        [35mawait[39m pool2[33m.[39m[34mend[39m()[33m;[39m
+    [90m194| [39m        [34mexpect[39m(after[33m.[39mrows[[34m0[39m][33m.[39mn [35mas[39m number[33m,[39m [32m"第二次 prep 不得重复 seed"[39m)…
+    [90m   | [39m                                                                [31m^[39m
+    [90m195| [39m        [34mexpect[39m(dup[33m.[39mrows[33m,[39m [32m"迁移表不得有重复行"[39m)[33m.[39m[34mtoHaveLength[39m([34m0[39m)[33m;[39m
+    [90m196| [39m      })[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m4 passed[39m[22m[90m (5)[39m
+[2m   Start at [22m 09:34:41
+[2m   Duration [22m 43.29s[2m (transform 64ms, setup 0ms, collect 83ms, tests 18.36s, environment 0ms, prepare 88ms)[22m
+
