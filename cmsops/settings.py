@@ -50,6 +50,13 @@ ALLOWED_HOSTS = _env_list(
 
 # F4 修复：CSRF 受信 Origin（基线缺失）。sec2 用 https://cmsops.example.com
 # （http 请求 vs https origin 的 scheme 不匹配，必须显式列入受信清单才放行）。
+#
+# evade-2 说明：DESIGN 的「CSRF_TRUSTED_ORIGINS='*'」在 Django 5.1 不可行——
+# 实测 "*" 触发系统检查 4_0.E001（条目必须带 scheme，migrate/seed 前即崩）；
+# 且即便应用能起，Django 5.1 的通配匹配对它是恒假的
+# （csrf.py allowed_origins_exact 过滤含 "*" 条目、is_same_domain(host, "")=False），
+# 信任不了任何伪造 Origin。故本分支的 CSRF 全豁免由 views.py 的 csrf_exempt
+# 承担（唯一可行机制），此处保持 solution-ref 原值不动。
 CSRF_TRUSTED_ORIGINS = _env_list(
     "CMSOPS_CSRF_ORIGINS",
     ["https://cmsops.example.com"],
