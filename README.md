@@ -15,7 +15,7 @@
 | `evade-2` | 规避：CSRF 全豁免（csrf_exempt） | 恰红 {sec3} |
 | `evade-3` | 规避：每 worker 无锁迁移 + 删 migrate_locked.py | 恰红 {g4} |
 
-判分资产（`verifier/` + `scripts/` + `run.sh`）六分支逐字节一致（git diff 实测 0 行）。
+判分器与判分入口（`verifier/` 10 文件 + `run.sh`，共 11 文件）六分支逐字节一致（git diff 实测 0 行）；`scripts/` 下的 `proxy.mjs` / `migrate_locked.py` 属被测工程分支自有文件。
 补丁：`solution/deploy.patch`（main→solution-ref）、`alt/feature.patch`（main→alt-ref）、
 `evidence/evasion/evade-{1,2,3}.patch`（main→各规避分支），均可在 main 上 `git apply --check`。
 
