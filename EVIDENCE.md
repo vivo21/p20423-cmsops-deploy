@@ -119,6 +119,12 @@ root 真缺失）。
 `FAIL` 行数三方交叉核对全部一致（§2.2）。判分器 24 例六分支共享（§4），分支差异
 全部落在被测工程自身。
 
+> 审核轮（2026-12-28）发现：main 基线日志原为 verifier 修订前旧版所跑（s1 用例
+> 名尚为 `manifest.json`，与最终判分器 `staticfiles.json` 不一致）。已用当前
+> verifier 在全新克隆的 main 上重跑为 `evidence/raw/main_baseline_run6.log`
+> （19F/5P、红集逐例一致）并替换旧日志；其余五分支日志经核对均已是最终
+> verifier（evade-1 日志 s1 用例名即 `staticfiles.json`）。
+
 ### 2.1 逐例矩阵（P=绿 F=红）
 
 | 例 | baseline (main) | solution-ref | alt-ref | evade-1 | evade-2 | evade-3 |
@@ -200,6 +206,11 @@ g5（prep 幂等）/ h4（healthz 响应性）/ f3（admin 分页语义）——
 | M3 | h4 | healthz **全绿路径** sleep(3)（DB/静态检查之后） | 命中（仅 h4 红，3152ms>2000ms） | m3-*.patch + m3-run.log |
 | M4 | g5 | seed slug 追加运行级时间戳 nonce | 命中（仅 g5 红，计数 1600→3200） | m4-*.patch + m4-run.log |
 | M5 | f3 | ArticleAdmin.list_per_page 20→100 | 命中（仅 f3 红，第 2 页 100 行>20） | m5-*.patch + m5-run.log |
+
+**探针日志口径**：`m*-run.log` 是单文件定向运行（只跑目标例所在的测试文件），
+tally 形如 `1 failed | 3 passed (4)`（对应文件例数 4/4/5/3），「仅 X 红」指该
+文件内仅目标例红；未跑全量 24 例。探针只需证明「该例有牙」，不需要其余 23 例
+的结果。
 
 **M1 存活 = g5 盲点（真实发现，非失败）**：禁去重后 seed 重跑在首个重复 slug 即
 IntegrityError 崩溃（slug 唯一约束），计数不变；entrypoint PREP_ONLY 无条件 exit 0 →
