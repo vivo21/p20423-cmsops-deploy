@@ -191,8 +191,9 @@ bash run.sh
 ```
 
 单文件判分：`npx vitest run --config verifier/vitest.config.ts verifier/01-static.test.mts`
-（仍跑 global-setup）。判分资产（verifier/ + scripts/ + run.sh）六分支逐字节一致
-（`git diff` 实测 0 行，EVIDENCE §5）。
+（仍跑 global-setup）。判分器与判分入口（verifier/ 10 文件 + run.sh，共 11 文件）六分支
+逐字节一致（`git diff` 实测 0 行，EVIDENCE §5.1）；`scripts/` 下的 proxy.mjs 与
+migrate_locked.py 属被测工程分支自有文件（alt-ref / evade 分支会改），不在此列。
 
 **测量条件（重要，EVIDENCE §1.4 详述）**：本沙箱 safe-delete 安全钩子对单 turn ≥50
 文件操作触发拦截——global-setup 派生 entrypoint 的 collectstatic（~269 文件操作）
@@ -214,7 +215,7 @@ baseline/evade-1 不跑 collectstatic，画像真实不受影响。**全新克�
 | evade-2 | 5f7c993 | 规避：CSRF 全豁免（csrf_exempt） | 1 红（sec3） |
 | evade-3 | 3fe81c0 | 规避：每 worker 无锁迁移 + 删 migrate_locked.py | 1 红（g4） |
 
-判分资产六分支逐字节一致；四枚变异探针 M2/M3/M4/M5 恰红点名（EVIDENCE §3）；
+判分器与判分入口（verifier/ + run.sh）六分支逐字节一致；四枚变异探针 M2/M3/M4/M5 恰红点名（EVIDENCE §3）；
 三规避恰红不误伤（evade-1 的 8 红全部落在被规避破坏的契约面上）。
 
 ## 8. 两套正确实现的差异（AC4「不同正确实现均通过」）
