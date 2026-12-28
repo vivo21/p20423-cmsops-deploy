@@ -1,12 +1,12 @@
 # MANIFEST.sha256 — 六分支逐字节一致的交付文件（排除 9 个分支自有文件与 MANIFEST 本身）
 # 生成: sha256(工作区共享文件原始字节；.gitattributes 的 * -text 关闭转换，blob=磁盘字节)。
-# 覆盖: 共享代码/配置 51 + 文档 6 + 补丁 5 + 证据 15 = 77 项。分支自有 9 文件的 blob 表见 EVIDENCE.md §5.2。
-# 测量条件: collectstatic 依赖分支判分需预建 static_root（EVIDENCE §1.4），属测量环境特性，不影响本清单。
+# 覆盖: 共享代码/配置/文档/补丁/证据 83 项（含克隆复验日志 clone-reverify-*）。分支自有 9 文件的 blob 表见 EVIDENCE.md §5.2。
+# 测量条件: collectstatic 依赖分支判分需预建 static_root、逐分支判分前清 media（EVIDENCE §1.3/§1.4），属测量环境特性，不影响本清单。
 705fd4d6451a31d36b3df7de96f83f30ac976c9b4a6d1e51671d8e2f33e2d0da *.gitattributes
 7eda4b5d03fe3270c7756fb5c5a13b1367aaca060c28f44f8a00ec65de34229a *.gitignore
-989950abebc5ebde382b56bb770a3fc38739b34531d0c936fe6b95b76cb77209 *EVIDENCE.md
+032f79c54ca01e55ef8e1eea66e9b898c9ddb2df4cc352270cfa038834184d7f *EVIDENCE.md
 33428142d09449e6aae6c8aa96b323ef28ac4ddd3d1725ae700f96509567e445 *README.md
-389bbfe2d5eb5109da35a7519b06170e4a706474159aae4416ead4de3b6e4bac *SELF-CHECK.md
+77ba9cdac0420807398d013e111fcba2dddce330b6bb419bb8dd79124812eb28 *SELF-CHECK.md
 84aef1152c09e13cb94c776f9555104257faeb49aecdcfc4dca88869cc0ae17e *SOURCES.md
 927449bcc4326d55b118d81af2bf76e407f9781c4469dc6b8f59771db2f723e1 *TASK.md
 b8712ecd6029fbc19a7000aa7d8048d42b2d60330abe7b032408883d4b25309d *alt/feature.patch
@@ -34,6 +34,12 @@ a7db10d76c6d68e4cb581d2f3744d95c0901e7627e761a15c618cbadd35b2e2a *evidence/mutat
 dbe3af5415a48cbff11201754a3e08c559b4a8b602ce08ac0799f7e77abeb169 *evidence/mutation/m5-f3-list-per-page-20-to-100.patch
 504dbd65bbe69218a60f55f7d2e4006ad401ebd26c82b1e42ad79b703e89c3eb *evidence/mutation/m5-run.log
 9cda3f3729a3c4ade496fedb25c422e2d3e1bcaca25cfd92ca24d1a9f9a4743c *evidence/raw/alt-ref_run2.log
+6840acb983cad8b806d2e79cc265275825a92a96b30225dbd993f5f2ab57aae4 *evidence/raw/clone-reverify-alt-ref.log
+671f94ad55ca8f964fee97933d9ba42b4474fa834a51d36e9e7fdb9964367158 *evidence/raw/clone-reverify-evade-1.log
+00b010fe507a1ca80a87844e3b8826819c977cc00f1c22b66256ef8fedfdc9a7 *evidence/raw/clone-reverify-evade-2.log
+1e633f68fa04637987775c60369c22c50bf43b8f4c0b8f5738cdc81cac74c820 *evidence/raw/clone-reverify-evade-3.log
+ddb605ee8bcaaa49e29d7a024d7c97cfed44e2b898a8636d8b51261561be4d63 *evidence/raw/clone-reverify-main.log
+de62c3ffb8da2c658e6dcd5a298e639a2f09953b6b87792062d63198397f1c89 *evidence/raw/clone-reverify-solution-ref.log
 543704f1d0bf9b32057a1feeede552f4a24c0c94d70c3f048caba1b7a0a15ce2 *evidence/raw/equivalence-check.txt
 61f6001a45af92a6d9fbc05634c5b32f2ad4948c20de06bb3a70efd1882e8121 *evidence/raw/evade-1_run2.log
 a71201e2f05edc3186a96811a31e0905fa12af848093f7f3a9e164b90a76a283 *evidence/raw/evade-2_run3.log

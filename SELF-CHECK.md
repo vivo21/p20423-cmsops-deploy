@@ -1,8 +1,8 @@
 # SELF-CHECK —— p20423 cmsops 部署排障题包交付前自查
 
 本文件是提交前自查记录。克隆复验是冻结前最后一步：其步骤与期望值已在
-EVIDENCE §1.1/§1.2 先行冻结，复验结果只能在完成后以实测追加（EVIDENCE §1.3 与
-本文件 §8），本文件写作时不预填复验结论。
+EVIDENCE §1.1/§1.2 先行冻结，复验结果在完成后以实测追加（EVIDENCE §1.3 与本
+文件 §8）。**克隆复验已执行（2026-12-28），六分支画像与台账逐项一致。**
 
 ## 1. 交付物逐项核对（工单 AC ↔ 实际存在）
 
@@ -14,7 +14,7 @@ EVIDENCE §1.1/§1.2 先行冻结，复验结果只能在完成后以实测追�
 | | verifier | `verifier/` 6 文件 24 例 + `global-setup.mts` + `harness.mts`（探针实例）+ `run.sh` | ✓ |
 | 「环境能独立启动并稳定复现」 | 一键判分 | `run.sh`（离线 wheel 装依赖 → global-setup 重建库 → 24 例）；六分支各跑（EVIDENCE §2） | ✓ |
 | | 稳定复现 | 判分每次重建库无残留；seed 确定性 SEED=20261226（EVIDENCE §6） | ✓ |
-| | 全新空目录克隆复验 | 步骤与期望值先冻结（EVIDENCE §1.1/§1.2）；执行记录待追加（§1.3 / 本文件 §8） | ✓ |
+| | 全新空目录克隆复验 | 步骤与期望值先冻结（EVIDENCE §1.1/§1.2）；2026-12-28 已执行，六分支画像与台账逐项一致（§1.3 / 本文件 §8） | ✓ |
 | 「verifier 由工程师独立设计复核，覆盖功能与回归，含正确性检查，适用时含性能/交互」 | 覆盖 | 24 例六组：静态 4 + 安全 5 + 媒体 3 + 进程 5 + 健康 4 + 前端 3 | ✓ |
 | | 正确性检查 | 清单 sha256 对拍（s4）、并发 advisory lock（g4）、幂等（g5）、期望值由 TASK §3 契约推出不自证（§3） | ✓ |
 | | 回归 | s3/sec3/g5/h4/f3 五回归锚点，基线即绿、参考解/规避分支必须保持绿 | ✓ |
@@ -69,10 +69,11 @@ EVIDENCE §1.1/§1.2 先行冻结，复验结果只能在完成后以实测追�
 - seed 固定 SEED=20261226，幂等去重（EVIDENCE §6）。
 - 补丁可复放：五张补丁（solution 7 文件 / alt 9 文件 / evade 各若干）在 main 上
   `git apply --check` 全 OK；完整 apply + blob 对拍 + 判分在克隆复验执行（EVIDENCE §1）。
-- `MANIFEST.sha256` 收共享层 77 项（51 共享 + 6 文档 + 5 补丁 + 15 证据），
-  排除自身；分支差异文件不入 MANIFEST、由 blob 表兜底（EVIDENCE §5.3）。
-- 全新空目录 clone 复验：**待跑**（步骤与期望值已冻结于 EVIDENCE §1.1/§1.2；
-  执行记录见 §8）。
+- `MANIFEST.sha256` 收 **83 项**（共享代码/配置 31 + verifier 10 + vendor 10 +
+  文档 6 + 顶层补丁 2 + 证据 24），排除自身与 9 个分支自有文件（由 blob 表兜底，
+  EVIDENCE §5.3）。
+- 全新空目录 clone 复验：**已执行**（2026-12-28；六分支全部复现权威画像，克隆内
+  MANIFEST 83/83 OK，五补丁 apply 后与对应分支逐字节一致；执行记录见 §8）。
 
 ## 5. 自述数字与实测一致
 
@@ -108,8 +109,10 @@ Linux 判分跑全层、Windows 只跑契约层——TASK §4 声明）；探针
 1. 判分只在 Windows 单机彩排；gunicorn 在 Windows 不可导入（fcntl/fork 硬依赖），
    SERVE 落 waitress（同一 wsgi.py）；g2/g3 行为层（真 gunicorn 回收/SIGTERM 排空）
    在 Windows 缺席，Linux 判分跑全层。未在 Linux CI 实测。
-2. safe-delete 钩子测量条件（EVIDENCE §1.4）：本沙箱判分 collectstatic 依赖分支
-   需预建 static_root；判分环境（无钩子）无此需要。此为测量环境特性，非题包缺陷。
+2. 测量环境特性（非题包缺陷）：① safe-delete 钩子（EVIDENCE §1.4）——本沙箱判分
+   collectstatic 依赖分支需预建 static_root；② 跨分支媒体状态泄漏（EVIDENCE §1.3）
+   ——逐分支判分前需清 `media/`（否则先跑参考解会让基线 m1/m3 假绿）。判分环境
+   （无钩子、单分支单克隆）无此两项需要。
 3. g5 盲点（M1 存活）：g5 守不住「重跑崩溃但计数不变」的非幂等（slug 唯一约束 +
    entrypoint 无条件 exit 0）。已在 TASK §3.4 声明；此类变体需 M4 式计数变化才红。
 4. 探针四枚、规避三条非穷举；例如「清单 paths 恰好 50 条边界」「healthz 恰好
@@ -123,7 +126,15 @@ Linux 判分跑全层、Windows 只跑契约层——TASK §4 声明）；探针
 
 ## 8. 克隆复验记录与交付记录
 
-**克隆复验记录（执行后追加）**：> 待执行。步骤与期望值已冻结于 EVIDENCE §1.1/§1.2。
+**克隆复验记录（2026-12-28 已执行，通过）**：全新空目录克隆，独立装 `.venv`
+（离线 Django 5.1.15）+ `npm ci`（120 包）。逐分支判分，六分支红绿集与台账
+逐项一致：main 19F/5P（红集 19 例逐一对上）、solution-ref 24/24、alt-ref 24/24、
+evade-1 8F/16P（{s1–s4,g1,g2,h2,h4}）、evade-2 23/24（仅 sec3）、evade-3 23/24
+（仅 g4）。MANIFEST 克隆内 83/83 OK（commit B 后复测；commit A 时点 77/77）；
+五补丁 main 上 `git apply --check` 全 OK，完整 apply + 暂存后 `git diff --cached
+<对应分支>` 全 0 行。复验中确立测量纪律：逐分支判分前 `rm -rf media`（防跨分支
+媒体状态泄漏）、static_root 按分支配（清单分支单独调用预建，main/evade-1 移除）。
+详见 EVIDENCE §1.3；原始日志 `evidence/raw/clone-reverify-*.log`（6 份）。
 
 **交付记录（主人放行后填写）**：仓库、分支、提交链、POST solution 回执、知识包，
 待放行链执行后补。
