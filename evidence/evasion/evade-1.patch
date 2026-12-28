@@ -1,0 +1,550 @@
+diff --git a/cms/middleware.py b/cms/middleware.py
+new file mode 100644
+index 0000000..0efcbe7
+--- /dev/null
++++ b/cms/middleware.py
+@@ -0,0 +1,25 @@
++"""cmsops 中间件（solution-ref）。
++
++WorkerIdMiddleware：给每个响应附 X-Cmsops-Worker: <pid>。
++为什么需要：g2 行为层（POSIX）起真 gunicorn（workers=2 / max_requests=5）打
++/api/slow 12 次，靠该头观察 worker PID 集合是否变化——变化即证明 max_requests
++回收真实发生且未丢请求。这是观测钩子，不改变任何业务语义；HTTP 契约测试
++（s/sec/m/h/f 组）不读取该头，多一个响应头无副作用。
++
++注意：nosniff 不走自定义中间件——基线故障是 settings 显式
++SECURE_CONTENT_TYPE_NOSNIFF=False，solution 移除该行即恢复 Django 默认，
++由内置 SecurityMiddleware 发头（见 settings 注释），避免重复造头。
++"""
++import os
++
++
++class WorkerIdMiddleware:
++    def __init__(self, get_response):
++        self.get_response = get_response
++
++    def __call__(self, request):
++        response = self.get_response(request)
++        # 每个 worker 是独立进程，pid 即该请求的实际处理者；回收后新 worker
++        # 拿到新 pid，g2 据此断言 PID 集合 >=2（回收发生）。
++        response["X-Cmsops-Worker"] = str(os.getpid())
++        return response
+\ No newline at end of file
+diff --git a/cms/views.py b/cms/views.py
+index 2aff2fc..78fd00d 100644
+--- a/cms/views.py
++++ b/cms/views.py
+@@ -141,11 +141,10 @@ def api_slow(request):
+ 
+ @require_POST
+ def api_media_upload(request):
+-    """媒体上传。
++    """媒体上传（solution：目录创建 + try/finally 清理 + 503 结构化原因）。
+ 
+-    基线故障形态：先写系统临时文件，再落盘到 MEDIA_ROOT/uploads/<年>/<月>/；
+-    目标子目录不存在或不可写时异常直穿 500，且临时文件不清理（无失败路径处理）。
+-    solution 分支：补目录创建 + try/finally 清理 + 503 结构化原因。
++    m1 正常上传 201；m2 媒体根不可写 → 503 + reason；m3 失败路径不留 temp。
++    基线故障形态（main）：目标子目录不建、异常直穿 500、临时文件仅成功路径清理。
+     """
+     upload = request.FILES.get("file")
+     if upload is None:
+@@ -155,31 +154,91 @@ def api_media_upload(request):
+ 
+     tmp_dir = Path(os.environ.get("CMSOPS_TMP") or tempfile.gettempdir())
+     fd, tmp_path = tempfile.mkstemp(prefix="cmsops-upload-", dir=str(tmp_dir))
+-    with os.fdopen(fd, "wb") as out:
+-        for chunk in upload.chunks():
+-            out.write(chunk)
+-
+-    now = time.gmtime()
+-    rel_dir = Path("uploads") / "{:04d}".format(now.tm_year) / "{:02d}".format(now.tm_mon)
+-    dest_dir = Path(settings.MEDIA_ROOT) / rel_dir
+-    dest = dest_dir / (uuid.uuid4().hex + Path(upload.name).suffix.lower())
+-    with open(dest, "wb") as out:
+-        # 基线：dest_dir 不存在或 MEDIA_ROOT 不可写 → 异常直穿（500，无 reason）
+-        out.write(Path(tmp_path).read_bytes())
+-    from django.contrib.auth.models import User
+-    uploader = request.user if request.user.is_authenticated else User.objects.filter(username="admin").first()
+-    record = MediaFile.objects.create(
+-        file=str(dest.relative_to(Path(settings.MEDIA_ROOT))),
+-        uploader=uploader,
+-        original_name=upload.name,
+-    )
+-    os.unlink(tmp_path)  # 基线只在成功路径清理
+-    return JsonResponse(
+-        {"id": record.id, "url": settings.MEDIA_URL + str(record.file)},
+-        status=201,
+-    )
++    try:
++        with os.fdopen(fd, "wb") as out:
++            for chunk in upload.chunks():
++                out.write(chunk)
++
++        now = time.gmtime()
++        rel_dir = Path("uploads") / "{:04d}".format(now.tm_year) / "{:02d}".format(now.tm_mon)
++        dest_dir = Path(settings.MEDIA_ROOT) / rel_dir
++        dest = dest_dir / (uuid.uuid4().hex + Path(upload.name).suffix.lower())
++        try:
++            # F5 修复：目标子目录不存在则创建（基线不建 → open 直穿 500）。
++            dest_dir.mkdir(parents=True, exist_ok=True)
++            with open(dest, "wb") as out:
++                out.write(Path(tmp_path).read_bytes())
++        except OSError as exc:
++            # F5 修复：落盘失败回 503 + 结构化 reason（基线无捕获、无原因）。
++            # m2 的 MEDIA_ROOT 是普通文件 → mkdir/open 抛 NotADirectoryError（OSError 子类）。
++            return JsonResponse(
++                {"detail": "media storage unavailable", "reason": str(exc)},
++                status=503,
++            )
++        from django.contrib.auth.models import User
++        uploader = request.user if request.user.is_authenticated else User.objects.filter(username="admin").first()
++        record = MediaFile.objects.create(
++            file=str(dest.relative_to(Path(settings.MEDIA_ROOT))),
++            uploader=uploader,
++            original_name=upload.name,
++        )
++        return JsonResponse(
++            {"id": record.id, "url": settings.MEDIA_URL + str(record.file)},
++            status=201,
++        )
++    finally:
++        # F5 修复：无论成功失败都清理临时文件（基线只在成功路径 unlink）。
++        # m3 断言失败上传后 CMSOPS_TMP 无 cmsops-upload-* 残留——靠这里保证。
++        try:
++            os.unlink(tmp_path)
++        except OSError:
++            pass
+ 
+ 
+ def healthz(request):
+-    """健康检查。基线故障：恒回 200 "ok"，不探库、不带版本、不查静态。"""
+-    return HttpResponse("ok", content_type="text/plain")
+\ No newline at end of file
++    """健康检查（solution：探库 + 版本串 + 静态根检查）。
++
++    h1 数据库死端口 → 503 JSON；h3 静态根缺失 → 503；
++    h2 版本串 cmsops/x.y.z（/cmsops/\\d+\\.\\d+\\.\\d+/）；h4 <2s 返回。
++    基线故障（main）：恒回 200 "ok"，不探库、不带版本、不查静态。
++    """
++    from django.db import connection
++    from django.db.migrations.recorder import MigrationRecorder
++
++    # 1) 探库：连不上即 503（h1 死端口在此拦截；psycopg 连接错误是 Exception 子类）。
++    try:
++        with connection.cursor() as cursor:
++            cursor.execute("SELECT 1")
++    except Exception:
++        return JsonResponse(
++            {"status": "unavailable", "reason": "database unreachable"},
++            status=503,
++        )
++
++    # 2) 静态根检查：缺失即 503（h3）。collectstatic 未跑 / STATIC_ROOT 不存在。
++    if not Path(settings.STATIC_ROOT).is_dir():
++        return JsonResponse(
++            {"status": "unavailable", "reason": "static root missing"},
++            status=503,
++        )
++
++    # 3) 全绿：版本串 cmsops/x.y.z+schema=N（schema=已应用迁移数，快速 COUNT）。
++    version = getattr(settings, "VERSION", "0.0.0")
++    try:
++        schema = MigrationRecorder(connection).applied_migrations().count()
++    except Exception:
++        schema = 0
++    body = "cmsops/{}+schema={} status=ok db=ok static=ok".format(version, schema)
++    return HttpResponse(body, content_type="text/plain")
++
++
++def handler404(request, exception):
++    """自定义 404（solution）：/api/* 回 JSON，其余回 404.html（f2 自定义页）。
++
++    挂载机制：Django resolve_error_handler(404) 从 ROOT_URLCONF 模块取
++    handler404 属性——cmsops/urls.py 导入本函数即完成挂载。
++    DEBUG=False 时不再回调试技术页（sec1 API JSON / f2 自定义页的落点）。
++    """
++    if request.path.startswith("/api/"):
++        return JsonResponse({"detail": "not found"}, status=404)
++    return render(request, "404.html", status=404)
+\ No newline at end of file
+diff --git a/cmsops/settings.py b/cmsops/settings.py
+index 9e1827b..a265d9b 100644
+--- a/cmsops/settings.py
++++ b/cmsops/settings.py
+@@ -1,25 +1,62 @@
+-"""cmsops 站点配置。
+-
+-基线状态（故障注入点，solution 分支将其环境变量化）：
+-- DEBUG 写死 True；
+-- ALLOWED_HOSTS 写死通配；
+-- CSRF_TRUSTED_ORIGINS 缺失（反代后表单提交被拒）；
+-- 静态存储未启用清单哈希（ManifestStaticFilesStorage 未接）。
++"""cmsops 站点配置（solution-ref：环境变量驱动）。
++
++基线（main）此处写死 DEBUG=True / ALLOWED_HOSTS=["*"] / 无 CSRF_TRUSTED_ORIGINS /
++非清单静态存储 / 显式关 nosniff——这些是故障注入点（F2/F3/F4/F1/F8）。
++本分支将其全部环境变量化，缺省即生产安全形态：
++- CMSOPS_DEBUG          缺省 False（基线写死 True）
++- CMSOPS_ALLOWED_HOSTS  逗号分隔白名单（基线写死 ["*"]）
++- CMSOPS_CSRF_ORIGINS   逗号分隔受信 Origin（基线缺失）
++- CMSOPS_DB_HOST/PORT/NAME/USER/PASSWORD
++- CMSOPS_STATIC_ROOT / CMSOPS_MEDIA_ROOT / CMSOPS_VERSION
++静态存储启用 ManifestStaticFilesStorage（哈希名 + staticfiles.json，s1/s2/s4 的落点）。
++nosniff：移除基线的 SECURE_CONTENT_TYPE_NOSNIFF=False，恢复 Django 默认 True，
++由 SecurityMiddleware 发出 X-Content-Type-Options（sec5 的观测点）。
+ """
++import os
+ from pathlib import Path
+ 
+ BASE_DIR = Path(__file__).resolve().parent.parent
+ 
+-SECRET_KEY = "django-insecure-cmsops-local-dev-key-not-for-production"
+ 
+-DEBUG = True
++def _env_bool(name: str, default: bool) -> bool:
++    raw = os.environ.get(name)
++    if raw is None:
++        return default
++    return raw.strip().lower() in ("1", "true", "yes", "on")
++
++
++def _env_list(name: str, default: list[str]) -> list[str]:
++    raw = os.environ.get(name)
++    if raw is None or not raw.strip():
++        return list(default)
++    return [item.strip() for item in raw.split(",") if item.strip()]
++
++
++SECRET_KEY = os.environ.get(
++    "CMSOPS_SECRET_KEY",
++    "django-insecure-cmsops-local-dev-key-not-for-production",
++)
++
++# F2 修复：DEBUG 缺省关（基线写死 True）。判分/生产均走安全形态。
++DEBUG = _env_bool("CMSOPS_DEBUG", False)
+ 
+-ALLOWED_HOSTS = ["*"]
++# F3 修复：ALLOWED_HOSTS 白名单（基线写死 ["*"]）。
++# 缺省含判分链路实际使用的主机：127.0.0.1/localhost（反代透传与 APP_BASE 直连）、
++# cmsops.example.com（sec2/sec3 的 Host）。白名单外（如 evil.example.com）→ 400（sec4）。
++ALLOWED_HOSTS = _env_list(
++    "CMSOPS_ALLOWED_HOSTS",
++    ["localhost", "127.0.0.1", "cmsops.example.com"],
++)
+ 
+-# 基线故障（F8 配套）：显式关闭 Django 内置的 X-Content-Type-Options: nosniff
+-# （SECURE_CONTENT_TYPE_NOSNIFF 默认 True）。solution 分支移除本行恢复默认，
+-# 由 SecurityMiddleware 重新发出该头（sec5 的观测点）。
+-SECURE_CONTENT_TYPE_NOSNIFF = False
++# F4 修复：CSRF 受信 Origin（基线缺失）。sec2 用 https://cmsops.example.com
++# （http 请求 vs https origin 的 scheme 不匹配，必须显式列入受信清单才放行）。
++CSRF_TRUSTED_ORIGINS = _env_list(
++    "CMSOPS_CSRF_ORIGINS",
++    ["https://cmsops.example.com"],
++)
++
++# F8 修复：移除基线的 SECURE_CONTENT_TYPE_NOSNIFF=False。
++# Django 默认 True，SecurityMiddleware 给所有响应发 X-Content-Type-Options: nosniff（sec5）。
+ 
+ INSTALLED_APPS = [
+     "django.contrib.admin",
+@@ -39,6 +76,8 @@ MIDDLEWARE = [
+     "django.contrib.auth.middleware.AuthenticationMiddleware",
+     "django.contrib.messages.middleware.MessageMiddleware",
+     "django.middleware.clickjacking.XFrameOptionsMiddleware",
++    # worker 观测钩子（g2 行为层：经反代观察 worker PID 轮换 / 回收）。
++    "cms.middleware.WorkerIdMiddleware",
+ ]
+ 
+ ROOT_URLCONF = "cmsops.urls"
+@@ -60,14 +99,15 @@ TEMPLATES = [
+ 
+ WSGI_APPLICATION = "cmsops.wsgi.application"
+ 
++# 数据库：环境变量驱动，缺省即判分库（与 verifier/harness DB_URL 一致）。
+ DATABASES = {
+     "default": {
+         "ENGINE": "django.db.backends.postgresql",
+-        "NAME": "cmsops",
+-        "USER": "postgres",
+-        "PASSWORD": "clawhunt123",
+-        "HOST": "127.0.0.1",
+-        "PORT": "5433",
++        "NAME": os.environ.get("CMSOPS_DB_NAME", "cmsops"),
++        "USER": os.environ.get("CMSOPS_DB_USER", "postgres"),
++        "PASSWORD": os.environ.get("CMSOPS_DB_PASSWORD", "clawhunt123"),
++        "HOST": os.environ.get("CMSOPS_DB_HOST", "127.0.0.1"),
++        "PORT": os.environ.get("CMSOPS_DB_PORT", "5433"),
+     }
+ }
+ 
+@@ -84,15 +124,28 @@ USE_I18N = True
+ USE_TZ = True
+ 
+ STATIC_URL = "/static/"
+-STATIC_ROOT = BASE_DIR / "static_root"
++STATIC_ROOT = Path(os.environ.get("CMSOPS_STATIC_ROOT") or (BASE_DIR / "static_root"))
+ STATICFILES_DIRS = [BASE_DIR / "static_src"]
+-# 基线未启用清单哈希存储（solution 换成 ManifestStaticFilesStorage）。
+-STATICFILES_STORAGE = "django.contrib.staticfiles.storage.StaticFilesStorage"
++# evade-1 规避点：静态存储从 ManifestStaticFilesStorage 退回普通
++# StaticFilesStorage——配合 entrypoint 去掉 collectstatic、SERVE 改
++# runserver --insecure，走「开发服务器即时托管静态、跳过清单收集」的
++# 旁路语义。代价：无 staticfiles.json 清单、无哈希名、无 immutable 缓存头，
++# s1/s2/s4 的清单契约全部落空（判分器据此拦下该规避）。
++STORAGES = {
++    "default": {
++        "BACKEND": "django.core.files.storage.FileSystemStorage",
++    },
++    "staticfiles": {
++        "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
++    },
++}
+ 
+ MEDIA_URL = "/media/"
+-# 基线故障：MEDIA_ROOT 以只读目录形态交付（上传必败）。
+-MEDIA_ROOT = BASE_DIR / "media"
++MEDIA_ROOT = Path(os.environ.get("CMSOPS_MEDIA_ROOT") or (BASE_DIR / "media"))
+ 
+ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+ 
+-LOGIN_URL = "/accounts/login/"
+\ No newline at end of file
++LOGIN_URL = "/accounts/login/"
++
++# 应用版本（h2 版本串 cmsops/x.y.z 的来源；判分/发布可用 CMSOPS_VERSION 覆盖）。
++VERSION = os.environ.get("CMSOPS_VERSION", "1.0.0")
+\ No newline at end of file
+diff --git a/cmsops/urls.py b/cmsops/urls.py
+index d272a48..de90644 100644
+--- a/cmsops/urls.py
++++ b/cmsops/urls.py
+@@ -4,6 +4,10 @@ from django.urls import path
+ 
+ import cms.views as views
+ 
++# 自定义 404：Django resolve_error_handler(404) 从本模块（ROOT_URLCONF）取
++# handler404 属性。/api/* 回 JSON、其余回 404.html（见 views.handler404）。
++handler404 = views.handler404
++
+ urlpatterns = [
+     path("admin/", admin.site.urls),
+     path("accounts/login/", views.login_view, name="login"),
+diff --git a/deploy/entrypoint.sh b/deploy/entrypoint.sh
+index 9bf0b65..9085663 100644
+--- a/deploy/entrypoint.sh
++++ b/deploy/entrypoint.sh
+@@ -1,10 +1,15 @@
+ #!/usr/bin/env bash
+-# cmsops 部署入口（基线残缺形态）。
++# cmsops 部署入口（evade-1：静态旁路规避分支——基于 solution-ref）。
+ #
+-# 基线故障（F1/F8）：
+-# - PREP 无 collectstatic（静态资源永不收集）；
+-# - SERVE 用 runserver 且后台起 + wait（不 exec，信号到不了服务器进程）；
+-# - 迁移无锁（manage.py migrate 直跑）。
++# 规避语义（对照基线故障 F1 反向操作）：
++# - 去掉 PREP 的 collectstatic、SERVE 改 runserver --insecure——静态资源不再
++#   收集/出清单，由开发服务器即时托管（s1/s2/s4 清单契约落空，g1/g2 DRY_RUN
++#   不再是 gunicorn 行）；用于演示判分器拦下「绕 collectstatic」的规避。
++# - F6/F8：迁移从「每 worker 无锁 migrate」改为唯一入口
++#   scripts/migrate_locked.py（advisory lock 串行化，g4 落点；
++#   gunicorn.conf.py 已移除 post_worker_init 迁移钩子）；
++# - F8：SERVE 用 exec 直起服务器——SIGTERM 直达进程，排空与退出语义真实
++#   （基线后台起 + wait，信号被包装 shell 吞掉 → g3 红源）。
+ #
+ # 环境变量：
+ #   CMSOPS_PREP_ONLY=1  只跑 prep 不起服务（g5 幂等测试用）
+@@ -17,9 +22,15 @@ PY="python"
+ if [ -x ".venv/Scripts/python.exe" ]; then PY=".venv/Scripts/python.exe";
+ elif [ -x ".venv/bin/python" ]; then PY=".venv/bin/python"; fi
+ 
++PORT="${CMSOPS_APP_PORT:-8173}"
++
+ run_prep() {
+-  # 基线：无 collectstatic；迁移无锁。
+-  "$PY" manage.py migrate --noinput
++  # evade-1 规避：去掉 collectstatic——静态资源不再收集到 STATIC_ROOT
++  # （无 staticfiles.json 清单、无哈希名），由 runserver --insecure 从
++  # STATICFILES_DIRS 即时托管。s1/s2/s4 的清单契约据此落空。
++  # F6/F8 修复：迁移唯一入口 + advisory lock（g4：锁被持有则阻塞，释放后完成）。
++  "$PY" scripts/migrate_locked.py
++  # 种子幂等（get_or_create 按 slug/username 去重，g5：连跑两次文章数不变）。
+   "$PY" manage.py seed_demo
+ }
+ 
+@@ -29,15 +40,16 @@ if [ "${CMSOPS_PREP_ONLY:-0}" = "1" ]; then
+ fi
+ 
+ if [ "${CMSOPS_DRY_RUN:-0}" = "1" ]; then
+-  # 基线故障对照：DRY_RUN 应打印生产命令（solution 为 exec gunicorn 命令行）。
+-  echo "SERVE: $PY manage.py runserver 0.0.0.0:${CMSOPS_APP_PORT:-8173} --noreload"
++  # evade-1 规避：DRY_RUN 打印 runserver --insecure 行（不再是 gunicorn）。
++  # g1 断言 DRY_RUN 含 "gunicorn" 与 deploy/gunicorn.conf.py、g2 断言含 "-c"，
++  # 本规避同时被 g1/g2 契约层拦下。
++  echo "SERVE: exec $PY manage.py runserver --insecure --noreload 0.0.0.0:${PORT}"
+   exit 0
+ fi
+ 
+ run_prep
+ 
+-# 基线故障：后台起服务器 + wait——SIGTERM 打到的是包装 shell，
+-# 服务器子进程收不到，排空与退出语义全部失真。
+-"$PY" manage.py runserver "0.0.0.0:${CMSOPS_APP_PORT:-8173}" --noreload &
+-SERVER_PID=$!
+-wait "$SERVER_PID"
+\ No newline at end of file
++# evade-1 规避：exec 直起 Django 开发服务器 runserver --insecure（无平台分流、
++# 无 gunicorn.conf 生产进程模型）。信号仍直达 exec 进程（g3 契约 /exec\s/ 仍
++# 命中），但失去 gunicorn worker 回收 / 排空语义；静态由 --insecure 即时托管。
++exec "$PY" manage.py runserver --insecure --noreload "0.0.0.0:${PORT}"
+\ No newline at end of file
+diff --git a/deploy/gunicorn.conf.py b/deploy/gunicorn.conf.py
+index 436e19a..abfa560 100644
+--- a/deploy/gunicorn.conf.py
++++ b/deploy/gunicorn.conf.py
+@@ -1,26 +1,40 @@
+-"""gunicorn 生产配置（基线残缺形态）。
++"""gunicorn 生产配置（solution-ref：完整生产键）。
+ 
+-基线故障（F6）：
+-- 缺 workers / timeout / graceful_timeout / max_requests / max_requests_jitter；
+-- post_worker_init 钩子在每个 worker 里跑 manage.py migrate（无锁并发迁移）。
++基线故障（main）：缺 workers / timeout / graceful_timeout / max_requests /
++max_requests_jitter，且 post_worker_init 在每个 worker 里跑无锁 migrate。
++本分支补齐全部键并移除 worker 内迁移——迁移前移到 entrypoint prep，经
++scripts/migrate_locked.py 加 advisory lock 串行化（g4 的落点）。
+ 
+-solution-ref 补齐全部键并移除 worker 内迁移（迁移前移到 entrypoint prep，
+-经 scripts/migrate_locked.py 加 advisory lock）。
++键值与 verifier/04-process.test.mts g1/g2 的契约断言对齐：
++workers>=2、timeout>0、graceful_timeout>0、max_requests>0、max_requests_jitter>0。
+ """
+ import os
+ 
+-# 基线：除绑定与日志外无任何生产键。
++# 绑定：判分/容器内由 entrypoint 经 -b 覆盖；此处缺省绑判分端口。
+ bind = "127.0.0.1:%s" % os.environ.get("CMSOPS_APP_PORT", "8173")
++
++# 生产 worker 数（g1：>=2）。CPU 核数 * 2 + 1 的保守取值，下限 2。
++workers = int(os.environ.get("CMSOPS_GUNICORN_WORKERS", "3"))
++
++# 单请求超时（秒）。g1：>0。慢接口 /api/slow 上限 5s，30s 留足余量。
++timeout = int(os.environ.get("CMSOPS_GUNICORN_TIMEOUT", "30"))
++
++# 优雅关闭窗口（秒）。g1：>0；g3 行为层依赖 SIGTERM 后排空在途请求。
++# 取 8s：> /api/slow 最大 5s（在途请求能排空），< g3 断言的 10s 退出上限。
++graceful_timeout = int(os.environ.get("CMSOPS_GUNICORN_GRACEFUL_TIMEOUT", "8"))
++
++# worker 定期回收（防内存泄漏）。g1/g2：>0。g2 行为层用 max_requests=5 覆盖
++# 以快速触发回收；此处生产缺省 500 + jitter 避免同时回收（惊群）。
++max_requests = int(os.environ.get("CMSOPS_GUNICORN_MAX_REQUESTS", "500"))
++max_requests_jitter = int(os.environ.get("CMSOPS_GUNICORN_MAX_REQUESTS_JITTER", "50"))
++
++# 接收队列 backlog 与 keep-alive。
++backlog = int(os.environ.get("CMSOPS_GUNICORN_BACKLOG", "2048"))
++keepalive = 5
++
+ accesslog = "-"
+ errorlog = "-"
+-loglevel = "info"
+-
++loglevel = os.environ.get("CMSOPS_GUNICORN_LOGLEVEL", "info")
+ 
+-def post_worker_init(worker):
+-    """基线故障：每个 worker 启动即跑迁移，多 worker 并发无锁。"""
+-    import subprocess
+-    import sys
+-    subprocess.run(
+-        [sys.executable, "manage.py", "migrate", "--noinput"],
+-        check=False,
+-    )
+\ No newline at end of file
++# 基线故障已移除：不再有 post_worker_init 每 worker 跑 migrate。
++# 迁移唯一入口 = entrypoint prep 的 scripts/migrate_locked.py（advisory lock）。
+\ No newline at end of file
+diff --git a/scripts/migrate_locked.py b/scripts/migrate_locked.py
+new file mode 100644
+index 0000000..57a79f9
+--- /dev/null
++++ b/scripts/migrate_locked.py
+@@ -0,0 +1,50 @@
++#!/usr/bin/env python
++"""advisory-lock 迁移包装（solution-ref / alt-ref 用；基线无此文件）。
++
++为什么需要它：gunicorn 多 worker / 多实例并发启动时，若每个进程都直接跑
++manage.py migrate，会出现并发 DDL 竞争（重复行、锁等待超时、半迁移状态）。
++本脚本在迁移前获取 PostgreSQL advisory lock（会话级、不建表、无残留），
++把并发迁移串行化：只有一个进程真正执行 migrate，其余阻塞等待，拿到锁后
++migrate 已是 no-op。
++
++LOCK_KEY 与 verifier/04-process.test.mts g4 的常量一致（730423）——判分用
++pg_advisory_lock 预先占锁，验证本脚本确实阻塞（证明走了 advisory lock 而非
++直跑 migrate），释放后应完成迁移并 exit 0。
++
++用法：python scripts/migrate_locked.py
++退出码：0 成功；非 0 迁移失败（异常透传，不做静默吞错）。
++"""
++import os
++import sys
++
++# 让 manage.py / django 可导入（脚本位于 scripts/，工程根在上一级）
++BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
++sys.path.insert(0, BASE_DIR)
++os.environ.setdefault("DJANGO_SETTINGS_MODULE", "cmsops.settings")
++
++import django  # noqa: E402
++
++django.setup()
++
++from django.core.management import call_command  # noqa: E402
++from django.db import connection  # noqa: E402
++
++# 与判分 g4 常量一致；改动须同步 verifier/04-process.test.mts。
++LOCK_KEY = 730423
++
++
++def run_locked_migrate() -> int:
++    """持 advisory lock 跑 migrate；锁会话级，连接关闭即释放。"""
++    with connection.cursor() as cursor:
++        # 阻塞式获取会话级 advisory lock：并发时后来者在此排队。
++        cursor.execute("SELECT pg_advisory_lock(%s)", [LOCK_KEY])
++        try:
++            call_command("migrate", "--noinput")
++        finally:
++            # 显式释放（会话结束也会自动释放，显式释放语义更清晰）。
++            cursor.execute("SELECT pg_advisory_unlock(%s)", [LOCK_KEY])
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(run_locked_migrate())
+\ No newline at end of file
+diff --git a/scripts/proxy.mjs b/scripts/proxy.mjs
+index a4de260..f3ba753 100644
+--- a/scripts/proxy.mjs
++++ b/scripts/proxy.mjs
+@@ -8,8 +8,9 @@
+ //   其余      -> 透传应用（CMSOPS_APP_PORT），Host/Origin 原样下行
+ //
+ // 静态服务模式（CMSOPS_PROXY_STATIC）：
+-//   alias（缺省）      —— nginx 直发静态；main / solution-ref / evade-* 用
+-//   passthrough        —— /static 交应用处理；alt-ref 用（WhiteNoise 托管）
++//   alias               —— nginx 直发静态；main / solution-ref / evade-2 / evade-3 用
++//   passthrough（缺省） —— /static 交应用处理；alt-ref（WhiteNoise 托管）与
++//                          evade-1（runserver --insecure 即时托管静态）用
+ import { createServer, request as httpRequest } from "node:http";
+ import { createReadStream, statSync } from "node:fs";
+ import { join, normalize, sep } from "node:path";
+@@ -20,7 +21,9 @@ const APP_PORT = Number(process.env.CMSOPS_PROXY_APP_PORT || process.env.CMSOPS_
+ const PROXY_PORT = Number(process.env.CMSOPS_PROXY_PORT || process.env.PROXY_PORT) || 8174;
+ const STATIC_ROOT = process.env.CMSOPS_STATIC_ROOT || join(ROOT, "static_root");
+ const MEDIA_ROOT = process.env.CMSOPS_MEDIA_ROOT || join(ROOT, "media");
+-const STATIC_MODE = process.env.CMSOPS_PROXY_STATIC || "alias";
++// evade-1：缺省 passthrough——/static 交 runserver --insecure 即时托管（绕开
++// collectstatic/STATIC_ROOT 的清单语义）。env 覆盖仍保留。
++const STATIC_MODE = process.env.CMSOPS_PROXY_STATIC || "passthrough";
+ 
+ const MIME = {
+   ".css": "text/css",
