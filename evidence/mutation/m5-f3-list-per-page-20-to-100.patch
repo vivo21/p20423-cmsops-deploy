@@ -1,0 +1,13 @@
+diff --git a/cms/admin.py b/cms/admin.py
+index 95434fc..d0fd3f1 100644
+--- a/cms/admin.py
++++ b/cms/admin.py
+@@ -14,7 +14,7 @@ class ArticleAdmin(admin.ModelAdmin):
+     list_display = ("id", "title", "category", "author", "status", "published_at")
+     list_filter = ("status", "category")
+     search_fields = ("title", "body")
+-    list_per_page = 20
++    list_per_page = 100  # MUT-PROBE M5: 恢复 Django 默认 100 → admin 文章第 2 页 100 行，f3 的 rows≤20 断言必红（p=1/p=3 链接仍在，仅行数越界）
+ 
+ 
+ @admin.register(MediaFile)
