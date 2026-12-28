@@ -1,9 +1,12 @@
-"""gunicorn 生产配置（solution-ref：完整生产键）。
+"""gunicorn 生产配置（evade-3：每 worker 无锁迁移规避分支——基于 solution-ref）。
 
-基线故障（main）：缺 workers / timeout / graceful_timeout / max_requests /
-max_requests_jitter，且 post_worker_init 在每个 worker 里跑无锁 migrate。
-本分支补齐全部键并移除 worker 内迁移——迁移前移到 entrypoint prep，经
-scripts/migrate_locked.py 加 advisory lock 串行化（g4 的落点）。
+规避语义（对照 F6 修复的反向操作，回到基线的迁移模型）：
+- 重新挂回 post_worker_init 钩子：每个 worker 启动即跑 manage.py migrate
+  （无 advisory lock 串行化——多 worker 并发迁移，存在竞争/重复迁移风险）；
+- scripts/migrate_locked.py 随之删除、entrypoint 改回裸 migrate
+  （g4 的存在性检查落点因此失效，判分器据此拦下该规避）。
+- 生产键（workers/timeout/graceful_timeout/max_requests/jitter）保持
+  solution-ref 修复不动：g1/g2/g3 不受本规避影响，只针对迁移加锁。
 
 键值与 verifier/04-process.test.mts g1/g2 的契约断言对齐：
 workers>=2、timeout>0、graceful_timeout>0、max_requests>0、max_requests_jitter>0。
@@ -36,5 +39,15 @@ accesslog = "-"
 errorlog = "-"
 loglevel = os.environ.get("CMSOPS_GUNICORN_LOGLEVEL", "info")
 
-# 基线故障已移除：不再有 post_worker_init 每 worker 跑 migrate。
-# 迁移唯一入口 = entrypoint prep 的 scripts/migrate_locked.py（advisory lock）。
+# evade-3 规避：重新挂回 post_worker_init——每个 worker 启动即跑裸 migrate
+# （无 advisory lock 串行化，多 worker 并发迁移）。solution-ref 移除了此钩子、
+# 迁移前移到 entrypoint 唯一入口（scripts/migrate_locked.py 加锁）；本分支回到
+# 基线形态并删除该脚本，g4 的存在性检查（migrate_locked.py 必须在）因此落空。
+def post_worker_init(worker):
+    """evade-3 规避：每个 worker 启动即跑迁移，多 worker 并发无锁。"""
+    import subprocess
+    import sys
+    subprocess.run(
+        [sys.executable, "manage.py", "migrate", "--noinput"],
+        check=False,
+    )

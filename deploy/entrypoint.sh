@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# cmsops 部署入口（solution-ref：生产完备形态）。
+# cmsops 部署入口（evade-3：每 worker 无锁迁移规避分支——基于 solution-ref）。
 #
-# 对应基线故障的修复：
-# - F1：PREP 补 collectstatic（基线静态资源永不收集 → s1/s2 红源）；
-# - F6/F8：迁移从「每 worker 无锁 migrate」改为唯一入口
-#   scripts/migrate_locked.py（advisory lock 串行化，g4 落点；
-#   gunicorn.conf.py 已移除 post_worker_init 迁移钩子）；
-# - F8：SERVE 用 exec 直起服务器——SIGTERM 直达进程，排空与退出语义真实
-#   （基线后台起 + wait，信号被包装 shell 吞掉 → g3 红源）。
+# 规避语义（对照 F6/F8 修复的反向操作，回到基线的迁移模型）：
+# - 迁移退回「每 worker 无锁 migrate」：gunicorn.conf.py 重新挂回
+#   post_worker_init 钩子（每个 worker 启动即跑 manage.py migrate，无 advisory
+#   lock 串行化）；本入口去掉 scripts/migrate_locked.py 调用、改回裸 migrate。
+# - scripts/migrate_locked.py 随之删除（基线 main 本就没有该文件）——g4 的
+#   存在性检查（verifier/04-process.test.mts:134）据此落空，判分器拦下该规避。
+# - F1（collectstatic）与 F8（exec 直起服务器）保持 solution-ref 修复不动：
+#   本规避只针对迁移加锁，不碰静态收集与信号语义。
 #
 # 环境变量：
 #   CMSOPS_PREP_ONLY=1  只跑 prep 不起服务（g5 幂等测试用）
@@ -26,8 +27,10 @@ run_prep() {
   # F1 修复：收集静态资源到 STATIC_ROOT（solution 用
   # ManifestStaticFilesStorage，产出哈希名文件 + staticfiles.json，s1 落点）。
   "$PY" manage.py collectstatic --noinput
-  # F6/F8 修复：迁移唯一入口 + advisory lock（g4：锁被持有则阻塞，释放后完成）。
-  "$PY" scripts/migrate_locked.py
+  # evade-3 规避：迁移退回裸 migrate（无 advisory lock）。solution-ref 此处是
+  # scripts/migrate_locked.py（加锁唯一入口，g4 落点）；本分支删除该脚本、改回
+  # 基线形态，配合 gunicorn post_worker_init 的每 worker 无锁迁移。
+  "$PY" manage.py migrate --noinput
   # 种子幂等（get_or_create 按 slug/username 去重，g5：连跑两次文章数不变）。
   "$PY" manage.py seed_demo
 }
