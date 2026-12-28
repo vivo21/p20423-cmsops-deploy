@@ -81,7 +81,7 @@ EVIDENCE §1.1/§1.2 先行冻结，复验结果在完成后以实测追加（EV
 
 | 文档自述 | 出处 |
 | --- | --- |
-| 基线 19 红 / 5 绿（绿恰 s3/sec3/g5/h4/f3） | `raw/main_baseline_run5.log`（tally + 逐例 FAIL 行） |
+| 基线 19 红 / 5 绿（绿恰 s3/sec3/g5/h4/f3） | `raw/main_baseline_run6.log`（tally + 逐例 FAIL 行） |
 | 参考解 24/24（两套） | `raw/solution-ref_run10.log`、`raw/alt-ref_run2.log` |
 | 规避恰红 8/1/1 | `raw/evade-1_run2.log`、`raw/evade-2_run3.log`、`raw/evade-3_run1.log` |
 | 探针红集 {s3}/{h4}/{g5}/{f3} + M1 存活 | `raw` 同目录 mutation 日志（m2–m5-run.log） |
@@ -97,7 +97,7 @@ Linux 判分跑全层、Windows 只跑契约层——TASK §4 声明）；探针
 
 - 禁词扫描：全部文档与源码/判分资产按三类填充词形（中文填充义标记、英文缺省标记、
   拉丁假文）不区分大小写扫描，**0 命中**（含函数名与测试名）。
-- 前端不暴露任何调试/演示开关（无 mock 面板、无 simulate 参数）；`/api/slow` 是
+- 前端不暴露任何调试/演示开关（无打桩面板、无 simulate 参数）；`/api/slow` 是
   判分钩子（g2/g3 用），TASK 红线声明不得删除，非演示开关。
 - 无真实数据与有效凭证：800 文章/40 用户/60 图全部 seed 合成；
   `postgres/clawhunt123` 仅为本地开发数据库口令，不指向任何外部服务（SOURCES §3）。
