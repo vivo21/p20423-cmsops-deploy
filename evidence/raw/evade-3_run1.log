@@ -1,0 +1,74 @@
+
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.9 [39m[90mD:/ClawHunt/deliverables/p20423-cmsops-deploy[39m
+
+[global-setup] cleaned leftover pid(s) 25804 on port 8173 (应用主实例)
+[global-setup] ports 8173/8174 free
+[global-setup] database cmsops recreated
+Operations to perform:
+  Apply all migrations: admin, auth, cms, contenttypes, sessions
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+  Applying auth.0001_initial... OK
+  Applying admin.0001_initial... OK
+  Applying admin.0002_logentry_remove_auto_add... OK
+  Applying admin.0003_logentry_add_action_flag_choices... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying cms.0001_initial... OK
+  Applying sessions.0001_initial... OK
+seed_demo 完成：12 栏目 / 40 用户 / 800 文章 / 60 图片（seed=20261226）
+[global-setup] migrated + seeded (SEED=20261226)
+[global-setup] app + proxy up
+[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,"threshold":50,"scope":"turn","targets":["D:\\ClawHunt\\deliverables\\p20423-cmsops-deploy\\static_root\\admin\\js\\vendor\\select2\\i18n\\af.4f6fcd73488c.js"],"targetCount":1}
+[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,"threshold":50,"scope":"turn","targets":["D:\\ClawHunt\\deliverables\\p20423-cmsops-deploy\\static_root\\admin\\js\\vendor\\select2\\i18n\\af.4f6fcd73488c.js"],"targetCount":1}
+ [31m❯[39m verifier/04-process.test.mts [2m([22m[2m5 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 7700[2mms[22m[39m
+   [33m[2m✓[22m[39m 进程与部署链路[2m > [22mg1 gunicorn 生产键齐备 + entrypoint DRY_RUN 指向 gunicorn 命令行 [33m358[2mms[22m[39m
+   [33m[2m✓[22m[39m 进程与部署链路[2m > [22mg2 worker 回收配置在列 + entrypoint 命令透传（POSIX 增强：真回收） [33m309[2mms[22m[39m
+[31m   [31m×[31m 进程与部署链路[2m > [22mg4 并发迁移被 advisory lock 串行化（锁持有期阻塞、释放后完成、无重复行）[90m 7[2mms[22m[31m[39m
+[31m     → scripts/migrate_locked.py 必须存在（加锁迁移入口）: expected false to be true // Object.is equality[39m
+   [33m[2m✓[22m[39m 进程与部署链路[2m > [22mg5 entrypoint prep 幂等：连跑两次 exit 0，文章数不变、迁移表无重复 [33m6777[2mms[22m[39m
+ [32m✓[39m verifier/03-media.test.mts [2m([22m[2m3 tests[22m[2m)[22m[33m 1528[2mms[22m[39m
+   [33m[2m✓[22m[39m 媒体[2m > [22mm1 上传 201 + 经反代取回字节一致，连打 8 次全 201 [33m499[2mms[22m[39m
+ [32m✓[39m verifier/06-frontend.test.mts [2m([22m[2m3 tests[22m[2m)[22m[33m 613[2mms[22m[39m
+   [33m[2m✓[22m[39m 前端[2m > [22mf3 admin 文章分页：p=2 有 p=1/p=3 链接且行数 ≤20 [33m502[2mms[22m[39m
+ [32m✓[39m verifier/01-static.test.mts [2m([22m[2m4 tests[22m[2m)[22m[90m 28[2mms[22m[39m
+ [32m✓[39m verifier/02-security.test.mts [2m([22m[2m5 tests[22m[2m)[22m[33m 408[2mms[22m[39m
+ [32m✓[39m verifier/05-health.test.mts [2m([22m[2m4 tests[22m[2m)[22m[33m 6170[2mms[22m[39m
+   [33m[2m✓[22m[39m 健康检查[2m > [22mh1 数据库死端口时 /healthz 回 503 + JSON [33m2048[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[1m[7m Failed Tests 1 [27m[22m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/04-process.test.mts[2m > [22m进程与部署链路[2m > [22mg4 并发迁移被 advisory lock 串行化（锁持有期阻塞、释放后完成、无重复行）
+[31m[1mAssertionError[22m: scripts/migrate_locked.py 必须存在（加锁迁移入口）: expected false to be true // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- true[39m
+[31m+ false[39m
+
+[36m [2m❯[22m verifier/04-process.test.mts:[2m134:81[22m[39m
+    [90m132| [39m  [34mit[39m([32m"g4 并发迁移被 advisory lock 串行化（锁持有期阻塞、释放后完成、无[39m…
+    [90m133| [39m    [35mconst[39m lockScript [33m=[39m path[33m.[39m[34mjoin[39m([33mREPO_ROOT[39m[33m,[39m [32m"scripts"[39m[33m,[39m [32m"migrate_locked[39m…
+    [90m134| [39m    [34mexpect[39m(fs[33m.[39m[34mexistsSync[39m(lockScript)[33m,[39m [32m"scripts/migrate_locked.py 必须[39m…
+    [90m   | [39m                                                                                [31m^[39m
+    [90m135| [39m
+    [90m136| [39m    [35mconst[39m [33mLOCK_KEY[39m [33m=[39m [34m730423[39m[33m;[39m [90m// 与 scripts/migrate_locked.py 常量一致[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m5 passed[39m[22m[90m (6)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m23 passed[39m[22m[90m (24)[39m
+[2m   Start at [22m 08:56:42
+[2m   Duration [22m 40.57s[2m (transform 111ms, setup 0ms, collect 954ms, tests 16.45s, environment 1ms, prepare 468ms)[22m
+

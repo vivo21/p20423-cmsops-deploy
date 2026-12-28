@@ -1,0 +1,15 @@
+# solution-ref vs alt-ref 等价检查
+# 生成时间: 2026-12-28T01:43:33Z
+
+## 1) 判分器逐字节一致（git diff solution-ref alt-ref -- verifier/ 输出为空）
+$ git diff solution-ref alt-ref -- verifier/
+[输出为空 = 两解共用同一 24 例判分器]
+
+## 2) 工程侧差异（不同服务层/迁移入口，非字面相同）
+$ git diff --stat solution-ref alt-ref
+ cms/views.py                   | 10 +++++++++-
+ cmsops/settings.py             |  8 ++++++++
+ deploy/entrypoint.sh           | 11 ++++++-----
+ scripts/proxy.mjs              |  6 +++++-
+ scripts/run_migrations_once.py | 34 ++++++++++++++++++++++++++++++++++
+ 5 files changed, 62 insertions(+), 7 deletions(-)

@@ -1,0 +1,12 @@
+diff --git a/cms/views.py b/cms/views.py
+index 78fd00d..ebef8cb 100644
+--- a/cms/views.py
++++ b/cms/views.py
+@@ -222,6 +222,7 @@ def healthz(request):
+             status=503,
+         )
+ 
++    time.sleep(3)  # MUT-PROBE M3: 仅全绿路径延时（DB/静态已过）→ 模拟 healthz 正常路径变慢，h4 的 <2s 断言必落空；h1/h3 探针在 503 分支提前返回、碰不到这里
+     # 3) 全绿：版本串 cmsops/x.y.z+schema=N（schema=已应用迁移数，快速 COUNT）。
+     version = getattr(settings, "VERSION", "0.0.0")
+     try:

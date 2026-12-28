@@ -4,6 +4,8 @@ __pycache__/
 *.pyc
 media/
 static_root/
-evidence/raw/
 *.log
 var/
+# 交付证据：判分原始台账与变异探针日志是 tracked 交付物（非工作临时日志，故 negation 放行）
+!evidence/raw/*.log
+!evidence/mutation/*.log
