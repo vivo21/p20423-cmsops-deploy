@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# cmsops 部署入口（solution-ref：生产完备形态）。
+# cmsops 部署入口（alt-ref：生产完备形态——WhiteNoise 托管静态 + 一次性迁移任务）。
 #
 # 对应基线故障的修复：
 # - F1：PREP 补 collectstatic（基线静态资源永不收集 → s1/s2 红源）；
-# - F6/F8：迁移从「每 worker 无锁 migrate」改为唯一入口
-#   scripts/migrate_locked.py（advisory lock 串行化，g4 落点；
+# - F6/F8：迁移从「每 worker 无锁 migrate」改为显式一次性任务
+#   scripts/run_migrations_once.py（advisory lock 串行化，g4 落点；
 #   gunicorn.conf.py 已移除 post_worker_init 迁移钩子）；
 # - F8：SERVE 用 exec 直起服务器——SIGTERM 直达进程，排空与退出语义真实
 #   （基线后台起 + wait，信号被包装 shell 吞掉 → g3 红源）。
@@ -26,8 +26,9 @@ run_prep() {
   # F1 修复：收集静态资源到 STATIC_ROOT（solution 用
   # ManifestStaticFilesStorage，产出哈希名文件 + staticfiles.json，s1 落点）。
   "$PY" manage.py collectstatic --noinput
-  # F6/F8 修复：迁移唯一入口 + advisory lock（g4：锁被持有则阻塞，释放后完成）。
-  "$PY" scripts/migrate_locked.py
+  # F6/F8 修复（alt 形态）：迁移是显式一次性任务——advisory lock 串行化
+  # （g4 落点），启动前作为独立阶段调用（贴近 K8s Job / 一次性迁移容器语义）。
+  "$PY" scripts/run_migrations_once.py
   # 种子幂等（get_or_create 按 slug/username 去重，g5：连跑两次文章数不变）。
   "$PY" manage.py seed_demo
 }

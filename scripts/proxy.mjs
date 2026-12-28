@@ -20,7 +20,11 @@ const APP_PORT = Number(process.env.CMSOPS_PROXY_APP_PORT || process.env.CMSOPS_
 const PROXY_PORT = Number(process.env.CMSOPS_PROXY_PORT || process.env.PROXY_PORT) || 8174;
 const STATIC_ROOT = process.env.CMSOPS_STATIC_ROOT || join(ROOT, "static_root");
 const MEDIA_ROOT = process.env.CMSOPS_MEDIA_ROOT || join(ROOT, "media");
-const STATIC_MODE = process.env.CMSOPS_PROXY_STATIC || "alias";
+// alt-ref：缺省 passthrough——/static 交应用内 WhiteNoise 中间件处理（等价
+// 契约：solution-ref 用 alias 由反代直发静态；本分支把 /static 透传给应用，
+// 真实走 WhiteNoise 链路，s2/s3/s4 由应用侧满足）。env 覆盖仍保留
+// （CMSOPS_PROXY_STATIC=alias 可强制回 alias 模式）。
+const STATIC_MODE = process.env.CMSOPS_PROXY_STATIC || "passthrough";
 
 const MIME = {
   ".css": "text/css",

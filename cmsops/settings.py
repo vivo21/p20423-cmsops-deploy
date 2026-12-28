@@ -70,6 +70,14 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # alt-ref 差异点：WhiteNoise 中间件托管 /static（反代 passthrough 透传给
+    # 应用）。官方推荐位置——紧跟 SecurityMiddleware 之后、其余中间件之前，
+    # 使静态响应尽早短路，不受后续中间件影响。与 ManifestStaticFilesStorage
+    # 协同时自动识别哈希文件并加 immutable 缓存头（WhiteNoise 缺省十年，遵循
+    # nginx expires max 惯例；满足 s2 的 max-age=31536000 子串 + immutable
+    # 断言），缺失文件回 404（s3 落点）。存储与清单契约与 solution-ref 完全
+    # 一致——只换服务层，s1/s4 对两解同一断言。
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",

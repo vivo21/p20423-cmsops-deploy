@@ -233,12 +233,20 @@ def healthz(request):
 
 
 def handler404(request, exception):
-    """自定义 404（solution）：/api/* 回 JSON，其余回 404.html（f2 自定义页）。
+    """自定义 404：/api/* 回 JSON，/static/* 回纯文本 404，其余回 404.html（f2 自定义页）。
 
     挂载机制：Django resolve_error_handler(404) 从 ROOT_URLCONF 模块取
     handler404 属性——cmsops/urls.py 导入本函数即完成挂载。
     DEBUG=False 时不再回调试技术页（sec1 API JSON / f2 自定义页的落点）。
+
+    /static/* 分支（alt-ref passthrough 形态需要）：静态缺失会穿透 WhiteNoise
+    落到这里。静态缺失应回干净 404（与反代 alias 的 "Not Found" 纯文本等价、
+    与静态服务器惯例一致），不能回站点 404 HTML 页——该页 <title> 与品牌区含
+    「cmsops 内容站」，而 s3 断言静态缺失响应不得含站点内容。solution-ref 用
+    alias（缺失由反代直接回纯文本，不经 handler404），故无此分支。
     """
     if request.path.startswith("/api/"):
         return JsonResponse({"detail": "not found"}, status=404)
+    if request.path.startswith("/static/"):
+        return HttpResponse("Not Found", status=404, content_type="text/plain; charset=utf-8")
     return render(request, "404.html", status=404)
